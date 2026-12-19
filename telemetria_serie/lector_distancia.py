@@ -64,6 +64,7 @@ LOS TRES PROBLEMAS QUE HAY QUE RESOLVER
 """
 
 import csv
+import math
 import sys
 import time
 from datetime import datetime
@@ -88,6 +89,8 @@ PERIODO_ENVIO_MS = 200
 # se llega a ver -porque el programa entro cuando ya estaba enviando, o porque
 # se perdio en el arranque- se usan estos nombres y se sigue adelante.
 COLUMNAS_POR_DEFECTO = ["LECTURA", "MILIS", "DISTANCIA_CM", "ZONA", "ESTADO"]
+ZONAS_VALIDAS = {"LEJOS", "MEDIA", "CERCA", "SIN_ECO"}
+ESTADOS_VALIDOS = {"EN_MARCHA", "DETENIDA"}
 
 
 # =============================================================================
@@ -146,6 +149,22 @@ def parsear(linea, columnas):
         fila["MILIS"] = int(fila["MILIS"])
         fila["DISTANCIA_CM"] = float(fila["DISTANCIA_CM"])
     except (ValueError, KeyError):
+        return None
+
+    distancia = fila["DISTANCIA_CM"]
+    zona = fila["ZONA"]
+    estado = fila["ESTADO"]
+    if fila["LECTURA"] < 0 or fila["MILIS"] < 0:
+        return None
+    if not math.isfinite(distancia):
+        return None
+    if distancia != SIN_ECO and not 2.0 <= distancia <= 400.0:
+        return None
+    if zona not in ZONAS_VALIDAS or estado not in ESTADOS_VALIDOS:
+        return None
+    if (distancia == SIN_ECO) != (zona == "SIN_ECO"):
+        return None
+    if (estado == "EN_MARCHA") != (zona in {"LEJOS", "MEDIA"}):
         return None
 
     return fila

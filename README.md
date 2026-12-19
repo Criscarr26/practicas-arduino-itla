@@ -61,7 +61,7 @@ a turn to each task, and the S.O.S. is a state machine that advances one symbol 
 `telemetria_serie/`, then run on the computer:
 
 ```bash
-pip install pyserial
+python -m pip install -r telemetria_serie/requirements.txt
 python telemetria_serie/lector_distancia.py
 ```
 
@@ -74,6 +74,26 @@ close the IDE's Serial Monitor first.
 | `estacion_ambiental` | `DHT sensor library`, `Adafruit Unified Sensor` |
 | `telemetria_serie` | Python: `pyserial`. C#: `System.IO.Ports` (already in the `.csproj`) |
 | the rest | none |
+
+## Tests
+
+The serial parser has offline tests for valid firmware rows, truncated data, non-finite and out-of-range values, and inconsistent state labels. Its test rows are synthetic; no physical sensor capture is included.
+
+```bash
+python -m pip install -r telemetria_serie/requirements-dev.txt
+python -m pytest -q telemetria_serie/tests
+```
+
+The eight sketches compile for the Arduino Uno with Arduino CLI 1.6.1 and the `arduino:avr` 1.8.8 core:
+
+```bash
+arduino-cli lib install "DHT sensor library" "Adafruit Unified Sensor" LiquidCrystal Servo Stepper
+arduino-cli compile -b arduino:avr:uno sos_morse     # any other sketch folder works the same way
+```
+
+The compiled `sos_morse` firmware was also run on the [avr8js](https://github.com/wokwi/avr8js) simulator. It
+showed that the gap between letters lasted 4 units instead of the 3 of the Morse standard, and the gap between
+messages 8 instead of 7. Both are corrected.
 
 ## Hardware notes
 

@@ -77,14 +77,15 @@ const int PIN_LED      = 13;
 // ---------------------------------------------------------------------------
 // Parametros de la señal.
 // Toda la temporizacion se deriva de UNIDAD, siguiendo el estandar Morse.
+// emitirSimbolo() ya deja 1 unidad de silencio, y por eso se resta aqui.
 // ---------------------------------------------------------------------------
 const int UNIDAD = 200;                  // duracion de un punto, en ms
 
 const int PUNTO           = UNIDAD;      // 1 unidad
 const int RAYA            = UNIDAD * 3;  // 3 unidades
 const int PAUSA_SIMBOLO   = UNIDAD;      // entre puntos y rayas de una letra
-const int PAUSA_LETRA     = UNIDAD * 3;  // entre S, O y S
-const int PAUSA_MENSAJE   = UNIDAD * 7;  // antes de repetir el S.O.S.
+const int PAUSA_LETRA     = UNIDAD * 3 - PAUSA_SIMBOLO;  // entre letras: 3 en total
+const int PAUSA_MENSAJE   = UNIDAD * 7 - PAUSA_SIMBOLO;  // antes de repetir: 7 en total
 
 const int FRECUENCIA = 1000;             // 1000 Hz, el pitido clasico de radio
 
