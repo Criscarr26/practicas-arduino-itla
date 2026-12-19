@@ -292,7 +292,7 @@ void setup() {
     lcd.begin(16, 2);
     lcd.print(F("Estacion ambiental"));
     lcd.setCursor(0, 1);
-    lcd.print(F("[removed]"));
+    lcd.print(F("ITLA"));
   }
 
   dht.begin();

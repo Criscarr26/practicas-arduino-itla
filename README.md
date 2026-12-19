@@ -1,152 +1,94 @@
-# Proyectos de Arduino
+# Arduino projects
 
-Colección de ocho proyectos sobre una **Arduino UNO R3**, del LED que parpadea hasta un sistema
-de telemetría en el que la placa publica sus lecturas por el puerto serie y otro programa, en
-otra máquina y en otro lenguaje, las recibe y las analiza.
+Eight projects on an **Arduino UNO R3**, from a blinking LED to a telemetry system in which the board
+publishes its readings over the serial port and a separate program, on another machine and in another
+language, receives and analyzes them.
 
-No son ejemplos copiados. Cada sketch lleva en su cabecera por qué está resuelto así: qué se
-investigó antes de escribirlo, qué se probó, y qué falló por el camino.
+Each sketch documents, in its header, why it is solved that way: what was researched, what was tried and
+what failed. Comments are in Spanish.
 
----
+## The projects
 
-## Los proyectos
-
-| Carpeta | Qué hace |
+| Folder | What it does |
 |---|---|
-| [`parpadeo_led/`](parpadeo_led) | Encender y apagar un LED. El punto de partida |
-| [`sos_morse/`](sos_morse) | S.O.S. en código Morse, por LED y zumbador sincronizados |
-| [`melodia_mario/`](melodia_mario) | El tema de Super Mario Bros, con el LED siguiendo cada nota |
-| [`sensor_distancia/`](sensor_distancia) | HC-SR04 con dos zumbadores: uno pulsa más rápido al acercarse, otro suena continuo al detenerse |
-| [`sensor_distancia_servo/`](sensor_distancia_servo) | La misma idea gobernando un servo — **simulador** |
-| [`detector_oscuridad/`](detector_oscuridad) | Fotorresistencia con histéresis que emite S.O.S. mientras no hay luz |
-| [`estacion_ambiental/`](estacion_ambiental) | DHT11 + LDR + LED RGB + LCD 16x2 — **simulador** |
-| [`telemetria_serie/`](telemetria_serie) | La placa publica CSV por el puerto; se lee desde **Python y C#** |
+| [`telemetria_serie/`](telemetria_serie) | The board publishes CSV over serial; it is read from **Python and C#** |
+| [`estacion_ambiental/`](estacion_ambiental) | DHT11 + LDR + RGB LED + 16x2 LCD (simulator) |
+| [`detector_oscuridad/`](detector_oscuridad) | Photoresistor with hysteresis that emits S.O.S. while there is no light |
+| [`sensor_distancia/`](sensor_distancia) | HC-SR04 with two buzzers: one pulses faster as you approach, the other sounds continuously when you stop |
+| [`sensor_distancia_servo/`](sensor_distancia_servo) | The same idea driving a servo (simulator) |
+| [`sos_morse/`](sos_morse) | S.O.S. in Morse code, LED and buzzer in sync |
+| [`melodia_mario/`](melodia_mario) | A melody with the LED following each note |
+| [`parpadeo_led/`](parpadeo_led) | Blink an LED: the starting point |
 
-Las carpetas marcadas como simulador traen un `diagram.json` listo para pegar en
-[wokwi.com](https://wokwi.com); las demás corren sobre la placa real.
+Folders marked as simulator include a `diagram.json` ready to paste into [wokwi.com](https://wokwi.com);
+the others run on the real board.
 
----
+## Engineering notes
 
-## Lo que tiene de interesante
+### Telemetry: same problem, two languages
 
-### Telemetría: el mismo problema, dos lenguajes
+The board measures, sounds an alert and **publishes every reading as CSV over the serial port**. On the
+other side, two programs do the same job, one in Python and one in C#. Writing the second reader did not
+require touching a single line of firmware: the board publishes and moves on, without knowing who listens.
 
-`telemetria_serie/` es el proyecto que más enseña. La placa mide, avisa por sonido y **publica
-cada lectura en CSV por el puerto serie**. Del otro lado hay dos programas que hacen lo mismo:
-uno en Python y otro en C#.
+Two serial-port details that tutorials tend to skip:
 
-Lo interesante es lo que **no** pasó: para escribir el segundo lector no hubo que tocar ni una
-línea del firmware. La placa publica y sigue; no espera respuesta ni sabe quién la escucha. Si
-se desconecta la computadora, los zumbadores siguen funcionando igual.
+- **.NET's `SerialPort` does not raise the DTR signal on its own; pyserial does.** Without
+  `DtrEnable = true` the board does not reset on connect, and the reading counter continues from the
+  previous session.
+- **Flush the buffer *before* waiting for start-up, not after.** Otherwise the header line, which the
+  board sends only once, is lost.
 
-Son dos programas, en dos máquinas, que no comparten memoria y se coordinan solo por mensajes.
+### Hysteresis: two thresholds instead of one
 
-Dos detalles del puerto serie que costaron horas y no aparecen en los tutoriales:
+With a single threshold, a noisy reading near the limit makes the detector enter and leave the alarm
+several times per second. `detector_oscuridad/` enters the alarm at 280 and leaves it at 380. The
+thresholds were calibrated on the actual circuit: the sketch prints the minimum and maximum it has seen.
 
-- **`SerialPort` de .NET no levanta la señal DTR por su cuenta, y pyserial sí.** Sin
-  `DtrEnable = true` la placa no se reinicia al conectarse, y la numeración de lecturas continúa
-  donde la dejó la sesión anterior en vez de empezar en 1.
-- **Hay que vaciar el buffer *antes* de esperar el arranque, no después.** Al revés se pierde la
-  línea de cabecera, que la placa manda una sola vez y no repite nunca.
+### Concurrency without threads
 
-### Histéresis: por qué dos umbrales y no uno
+The ATmega328P has one core and no operating system. Still, light must be measured while the S.O.S. plays,
+so the alarm stops the moment a lamp turns on. With `delay()` the board would be blocked for about five
+seconds per cycle, so **none of the sensor projects call `delay()`**: `loop()` is a scheduler that offers
+a turn to each task, and the S.O.S. is a state machine that advances one symbol per pass.
 
-En `detector_oscuridad/`, lo natural sería un solo número: por debajo de 300, oscuro. El
-problema es la frontera — la lectura nunca es estable y el detector entra y sale de la alarma
-varias veces por segundo.
+> To be precise: in the HC-SR04 projects `pulseIn()` **does block** while waiting for the echo, up to
+> 25 ms per attempt.
 
-La solución son **dos umbrales separados**: entra en alarma a 280 y sale a 380. Entre medio no
-pasa nada. Es el mismo principio del termostato de una nevera.
+## Running
 
-Y los umbrales están **calibrados, no copiados**: el programa imprime el mínimo y el máximo que
-ha visto desde que arrancó, porque los valores de una LDR dependen del modelo, de la resistencia
-fija y de la luz del sitio.
-
-### Concurrencia sin hilos
-
-El ATmega328P tiene **un núcleo y ningún sistema operativo**: hilos reales no hay. Pero
-concurrencia sí, y en varios de estos proyectos hace falta de verdad — mientras suena el S.O.S.
-hay que seguir midiendo la luz, para que la alarma se corte en el acto al encenderse una lámpara.
-
-Con `delay()` eso es imposible: el ciclo completo del S.O.S. dura unos cinco segundos y durante
-todos ellos el micro estaría bloqueado.
-
-Por eso **ninguno de los proyectos con sensores llama a `delay()`**. El `loop()` no hace trabajo:
-es un planificador que ofrece el turno a cada tarea, y cada una decide si le toca mirando
-`millis()`. El S.O.S. está escrito como máquina de estados que avanza un símbolo por vuelta.
-
-> Matiz honesto: en los proyectos con HC-SR04, `pulseIn()` **sí bloquea** mientras espera el eco,
-> hasta 25 ms por intento, y la medición filtrada lo llama tres veces. `delay()` no se usa en
-> ninguna parte, pero eso no es lo mismo que decir que nada bloquea.
-
----
-
-## Cómo ejecutarlos
-
-### Con la placa
-
-Abrir el `.ino` en el Arduino IDE, seleccionar *Arduino UNO* y el puerto, y pulsar **Subir**.
-
-Para `telemetria_serie/`, además, del lado de la computadora:
+**On the board:** open the `.ino` in the Arduino IDE, select *Arduino UNO* and the port, and upload. For
+`telemetria_serie/`, then run on the computer:
 
 ```bash
-python lector_distancia.py
+pip install pyserial
+python telemetria_serie/lector_distancia.py
 ```
 
-o abrir `LectorDistancia.sln` en Visual Studio 2022 y pulsar **F5**.
+or open `LectorDistancia.sln` in Visual Studio 2022. The serial port accepts one program at a time, so
+close the IDE's Serial Monitor first.
 
-> El puerto serie admite **un solo programa a la vez**. Si el Monitor Serie del IDE está abierto,
-> el lector falla con *acceso denegado*.
-
-### En el simulador
-
-Crear un proyecto de Arduino UNO en [wokwi.com](https://wokwi.com), pegar el `.ino` en la pestaña
-del sketch y el `diagram.json` en la suya. El montaje aparece ya cableado.
-
----
-
-## Librerías
-
-| Proyecto | Qué hace falta |
+| Project | Libraries |
 |---|---|
-| `parpadeo_led`, `sos_morse`, `melodia_mario` | nada |
-| `sensor_distancia`, `detector_oscuridad` | **nada** |
-| `telemetria_serie` — la placa | **nada** |
-| `telemetria_serie` — Python | `pip install pyserial` |
-| `telemetria_serie` — C# | `System.IO.Ports` (ya en el `.csproj`) |
 | `sensor_distancia_servo` | `Servo` |
-| `estacion_ambiental` | `DHT sensor library` + `Adafruit Unified Sensor` |
+| `estacion_ambiental` | `DHT sensor library`, `Adafruit Unified Sensor` |
+| `telemetria_serie` | Python: `pyserial`. C#: `System.IO.Ports` (already in the `.csproj`) |
+| the rest | none |
 
----
+## Hardware notes
 
-## Notas de hardware que conviene saber
+- `tone()` uses Timer2, the same timer that drives PWM on pins 3 and 11. That is why the RGB LED in
+  `estacion_ambiental` uses pins 5, 6 and 9.
+- On the UNO, `tone()` can sound on only one pin at a time, so `sensor_distancia` combines one active and
+  one passive buzzer.
+- The LCD1602 in the kit is parallel, not I2C: it uses `LiquidCrystal` and needs a 10k potentiometer for
+  contrast. Without it the screen looks blank and the code seems broken.
 
-**`tone()` usa el Timer2 del ATmega328P**, que es el mismo que genera el PWM de los pines 3 y 11.
-Por eso en `estacion_ambiental` el LED RGB va en los pines 5, 6 y 9: en el 3 o el 11 el color
-cambiaría solo cada vez que sonara la alarma.
+## Use of AI
 
-**En el UNO, `tone()` solo puede sonar en un pin a la vez.** Por eso los dos zumbadores de
-`sensor_distancia` no pueden ser los dos pasivos: uno es activo y el otro pasivo.
+AI assistance (Claude) was used for debugging and documentation. The wiring, threshold calibration and
+tests on the board are mine.
 
-**El LCD1602 del kit Elegoo es de pines paralelos, sin adaptador I2C.** Usa `LiquidCrystal`, no
-`LiquidCrystal_I2C`, y necesita un potenciómetro de 10k para el contraste. Sin él la pantalla se
-ve en blanco y parece que el código falla. Si no hay potenciómetro, sirve una resistencia fija
-entre V0 y GND.
+## License
 
-**Hay dos tipos de zumbador.** El pasivo necesita `tone()` para sonar; el activo trae su propio
-oscilador y basta con darle corriente. Confundirlos hace perder tardes enteras: el código está
-bien y no suena nada.
-
----
-
-## Uso de inteligencia artificial
-
-Usé **asistencia de IA (Claude)** para depurar y documentar. Son míos el montaje, la calibración
-de los umbrales y las pruebas sobre la placa.
-
----
-
-## Licencia
-
-Código libre de usar. Los tutoriales de los que partieron algunos sketches están citados en la
-cabecera de cada uno.
+MIT. See [LICENSE](LICENSE). Tutorials that some sketches started from are credited in each header.
