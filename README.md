@@ -5,7 +5,7 @@ publishes its readings over the serial port and a separate program, on another m
 language, receives and analyzes them.
 
 Each sketch documents, in its header, why it is solved that way: what was researched, what was tried and
-what failed. Comments are in Spanish.
+what failed. Comments, serial messages and reports are in English; variable, function and file names, and the CSV column and value names the board sends, stay in Spanish.
 
 ## The projects
 

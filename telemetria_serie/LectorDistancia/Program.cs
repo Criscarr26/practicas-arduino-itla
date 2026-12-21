@@ -1,58 +1,59 @@
 // =============================================================================
-// Telemetria por puerto serie  -  lector en C#
+// Serial port telemetry  -  C# reader
 // =============================================================================
-// Autor : Cristian Carrera
+// Author : Cristian Carrera
 //
-// Se uso asistencia de IA (Claude) para depurar y documentar. El montaje, la
-// calibracion y las pruebas sobre la placa son propios.
+// AI assistance (Claude) was used to debug and document. The wiring, the
+// calibration and the tests on the board are my own.
 //
-// Se conecta al Arduino por el puerto serie, recibe las lecturas del sensor de
-// distancia, las muestra en vivo, las guarda en un CSV y al terminar saca un
-// informe con estadisticas.
+// It connects to the Arduino over the serial port, receives the distance sensor
+// readings, shows them live, saves them to a CSV and, when it finishes, prints
+// a report with statistics.
 //
-// La parte 1 es el sketch de la placa, en la carpeta de al lado:
+// Part 1 is the board's sketch, in the folder next to this one:
 //     firmware_arduino/firmware_arduino.ino
 //
 // -----------------------------------------------------------------------------
-// COMO SE EJECUTA
+// HOW TO RUN IT
 // -----------------------------------------------------------------------------
-//   Desde Visual Studio 2022:  abrir LectorDistancia.csproj y pulsar F5.
-//   Desde la terminal:         dotnet run
-//                              dotnet run COM3      (si hay varios puertos)
-//                              dotnet run 30        (captura 30 s y para sola)
-//                              dotnet run COM3 30
+//   From Visual Studio 2022:  open LectorDistancia.csproj and press F5.
+//   From the terminal:        dotnet run
+//                             dotnet run COM3      (if there are several ports)
+//                             dotnet run 30        (captures 30 s and stops)
+//                             dotnet run COM3 30
 //
-//   Sin numero, corre hasta que se pulse Ctrl+C. Con numero, se para sola a
-//   los segundos indicados: comodo para grabar, porque deja las dos manos
-//   libres para mover el objeto delante del sensor.
+//   Without a number, it runs until Ctrl+C is pressed. With a number, it stops
+//   on its own after that many seconds: handy for recording, because it leaves
+//   both hands free to move the object in front of the sensor.
 //
-// IMPORTANTE: el Monitor Serie del IDE de Arduino tiene que estar CERRADO. El
-// puerto solo admite un programa a la vez.
-//
-// -----------------------------------------------------------------------------
-// POR QUE HACE FALTA UN PAQUETE APARTE PARA EL PUERTO SERIE
-// -----------------------------------------------------------------------------
-// En el .NET Framework antiguo, System.IO.Ports venia incluido. En .NET moderno
-// -que es multiplataforma- se saco a un paquete NuGet aparte, porque el puerto
-// serie se implementa distinto en Windows y en Linux. Por eso el proyecto lleva
-// la referencia a System.IO.Ports; sin ella, SerialPort no existe.
+// IMPORTANT: the Arduino IDE's Serial Monitor must be CLOSED. The port only
+// accepts one program at a time.
 //
 // -----------------------------------------------------------------------------
-// QUE APORTA ESTE PROGRAMA QUE EL ARDUINO NO PUEDE HACER
+// WHY A SEPARATE PACKAGE IS NEEDED FOR THE SERIAL PORT
 // -----------------------------------------------------------------------------
-// El UNO tiene 2 KB de RAM: no puede guardar un historico ni analizarlo. Lo que
-// sabe hacer es medir el mundo fisico en tiempo real. Esta computadora es justo
-// al reves: no toca el mundo fisico, pero le sobra memoria y disco.
+// In the old .NET Framework, System.IO.Ports was built in. In modern .NET
+// -which is cross-platform- it was moved to a separate NuGet package, because
+// the serial port is implemented differently on Windows and Linux. That is why
+// the project references System.IO.Ports; without it, SerialPort does not exist.
 //
-//     Arduino  ->  sensa y avisa
-//     C#       ->  recibe, guarda y analiza
+// -----------------------------------------------------------------------------
+// WHAT THIS PROGRAM ADDS THAT THE ARDUINO CANNOT DO
+// -----------------------------------------------------------------------------
+// The UNO has 2 KB of RAM: it cannot keep a history or analyze it. What it can
+// do is measure the physical world in real time. This computer is exactly the
+// opposite: it does not touch the physical world, but it has plenty of memory
+// and disk.
 //
-// La idea viene del ejemplo de una maquina de coser: poner
-// un sensor y medir "cuanto se detiene, que tan rapido hace". Eso es lo que
-// calcula el informe del final.
+//     Arduino  ->  senses and warns
+//     C#       ->  receives, stores and analyzes
 //
-// Y ademas es PROGRAMACION DISTRIBUIDA: dos programas, en dos maquinas, que no
-// comparten memoria y se coordinan solo por mensajes.
+// The idea comes from the example of a sewing machine: put a sensor on it and
+// measure "how much it stops, how fast it goes". That is what the final report
+// computes.
+//
+// It is also DISTRIBUTED PROGRAMMING: two programs, on two machines, that share
+// no memory and coordinate only through messages.
 // =============================================================================
 
 using System.Globalization;
@@ -61,17 +62,17 @@ using System.Text;
 
 namespace LectorDistancia;
 
-/// <summary>Una lectura ya interpretada, tal como llego de la placa.</summary>
+/// <summary>A reading already interpreted, exactly as it arrived from the board.</summary>
 record Lectura(int Numero, long Milis, double DistanciaCm, string Zona, string Estado);
 
 static class Program
 {
-    const int Baudios = 9600;          // tiene que coincidir con el Serial.begin()
-    const double SinEco = -1.0;        // lo que manda la placa cuando no ve nada
-    const int PeriodoEnvioMs = 200;    // cada cuanto envia el sketch
+    const int Baudios = 9600;          // must match Serial.begin()
+    const double SinEco = -1.0;        // what the board sends when it sees nothing
+    const int PeriodoEnvioMs = 200;    // how often the sketch sends
 
-    // La placa manda su cabecera UNA sola vez, al arrancar. Si no se llega a
-    // ver, se usan estos nombres y se sigue adelante.
+    // The board sends its header ONLY ONCE, at startup. If it is never seen,
+    // these names are used and it carries on.
     static readonly string[] ColumnasPorDefecto =
         { "LECTURA", "MILIS", "DISTANCIA_CM", "ZONA", "ESTADO" };
 
@@ -80,20 +81,20 @@ static class Program
 
     static int Main(string[] args)
     {
-        // La placa manda los decimales con punto. Si la maquina esta en español,
-        // el separador por defecto es la coma y double.Parse fallaria. Por eso
-        // se fuerza la cultura invariable en todas las conversiones.
+        // The board sends decimals with a dot. If the machine is set to Spanish,
+        // the default separator is a comma and double.Parse would fail. That is
+        // why the invariant culture is forced for every conversion.
         CultureInfo.DefaultThreadCurrentCulture = CultureInfo.InvariantCulture;
         Console.OutputEncoding = Encoding.UTF8;
 
         Console.WriteLine(new string('=', 66));
-        Console.WriteLine("Telemetria por puerto serie - lector en C#");
+        Console.WriteLine("Serial port telemetry - C# reader");
         Console.WriteLine("Cristian Carrera");
         Console.WriteLine(new string('=', 66));
         Console.WriteLine();
 
-        // Los argumentos pueden venir en cualquier orden: lo que empiece por
-        // COM es el puerto, y lo que sea un numero son los segundos a capturar.
+        // The arguments can come in any order: whatever starts with COM is the
+        // port, and whatever is a number is the seconds to capture.
         string? puerto = args.FirstOrDefault(a => a.StartsWith("COM",
                                     StringComparison.OrdinalIgnoreCase));
         int segundosLimite = 0;
@@ -106,8 +107,8 @@ static class Program
         using var arduino = new SerialPort(puerto, Baudios)
         {
             ReadTimeout = 2000,
-            // pyserial levanta DTR por su cuenta; SerialPort no. Sin esto la placa
-            // no se reinicia y la numeracion arranca donde la dejo la sesion anterior.
+            // pyserial raises DTR on its own; SerialPort does not. Without this the
+            // board does not reset and the numbering starts where the last session left it.
             DtrEnable = true,
             NewLine = "\n"
         };
@@ -118,36 +119,36 @@ static class Program
         }
         catch (Exception e)
         {
-            Console.WriteLine($"\nNo se pudo abrir {puerto}: {e.Message}");
-            Console.WriteLine("Causas mas frecuentes:");
-            Console.WriteLine("  - El Monitor Serie del IDE de Arduino esta abierto. Cierralo.");
-            Console.WriteLine("  - Ese no es el puerto correcto.");
+            Console.WriteLine($"\nCould not open {puerto}: {e.Message}");
+            Console.WriteLine("Most common causes:");
+            Console.WriteLine("  - The Arduino IDE's Serial Monitor is open. Close it.");
+            Console.WriteLine("  - That is not the right port.");
             return 1;
         }
 
-        // Al abrir el puerto, la señal DTR REINICIA la placa: arranca de cero
-        // justo cuando este programa se conecta.
+        // Opening the port makes the DTR signal RESET the board: it starts from
+        // zero right when this program connects.
         //
-        // El orden de estas dos lineas importa y es facil equivocarse: hay que
-        // descartar lo que haya AHORA -restos del arranque- y esperar DESPUES.
-        // Al reves se borraria la cabecera, que para entonces ya llego, y como
-        // la placa no la vuelve a mandar el programa se quedaria esperando una
-        // linea que no va a volver.
+        // The order of these two lines matters and is easy to get wrong: discard
+        // whatever is there NOW -leftovers from startup- and wait AFTERWARDS.
+        // The other way round would erase the header, which has already arrived
+        // by then, and since the board does not send it again the program would
+        // be stuck waiting for a line that will never come back.
         arduino.DiscardInBuffer();
-        Console.WriteLine("Esperando a que la placa arranque (auto-reset por DTR)...");
+        Console.WriteLine("Waiting for the board to start (DTR auto-reset)...");
         Thread.Sleep(2500);
 
-        // Ctrl+C no debe matar el proceso de golpe: hay que guardar antes.
+        // Ctrl+C must not kill the process outright: the data has to be saved first.
         Console.CancelKeyPress += (_, e) => { e.Cancel = true; _seguir = false; };
 
-        Console.WriteLine("\nLeyendo. Mueve la mano delante del sensor.");
+        Console.WriteLine("\nReading. Move your hand in front of the sensor.");
         if (segundosLimite > 0)
-            Console.WriteLine($"Se detendra sola en {segundosLimite} s.\n");
+            Console.WriteLine($"It will stop on its own in {segundosLimite} s.\n");
         else
-            Console.WriteLine("Ctrl+C para terminar y ver el informe.\n");
+            Console.WriteLine("Ctrl+C to finish and see the report.\n");
 
         var reloj = System.Diagnostics.Stopwatch.StartNew();
-        Console.WriteLine($"{"#",5}  {"tiempo",8}  {"distancia",10}  {"zona",-9}  estado");
+        Console.WriteLine($"{"#",5}  {"time",8}  {"distance",10}  {"zone",-9}  state");
         Console.WriteLine(new string('-', 60));
 
         string[]? columnas = null;
@@ -165,11 +166,11 @@ static class Program
             }
             catch (TimeoutException)
             {
-                continue;               // no llego nada en 2 s; se vuelve a mirar
+                continue;               // nothing arrived in 2 s; look again
             }
             catch (Exception)
             {
-                break;                  // puerto cerrado o desconectado
+                break;                  // port closed or disconnected
             }
 
             if (cruda.Length == 0) continue;
@@ -179,16 +180,16 @@ static class Program
                 if (cruda.StartsWith("LECTURA"))
                 {
                     columnas = cruda.Split(',').Select(x => x.Trim()).ToArray();
-                    Console.WriteLine($"(cabecera recibida: {string.Join(", ", columnas)})\n");
+                    Console.WriteLine($"(header received: {string.Join(", ", columnas)})\n");
                     continue;
                 }
 
-                // No es la cabecera. Si aun asi parece un dato completo, se sigue
-                // con los nombres conocidos en vez de esperar para siempre.
+                // It is not the header. If it still looks like a complete data line,
+                // carry on with the known names instead of waiting forever.
                 if (Parsear(cruda, ColumnasPorDefecto) is not null)
                 {
                     columnas = ColumnasPorDefecto;
-                    Console.WriteLine("(no se vio la cabecera; se usan los nombres conocidos)\n");
+                    Console.WriteLine("(header not seen; using the known names)\n");
                 }
                 else
                 {
@@ -202,7 +203,7 @@ static class Program
             Lecturas.Add(lectura);
 
             string textoDistancia = lectura.DistanciaCm == SinEco
-                ? "sin eco"
+                ? "no echo"
                 : $"{lectura.DistanciaCm:F1} cm";
 
             Console.WriteLine($"{lectura.Numero,5}  {lectura.Milis / 1000.0,7:F1}s  " +
@@ -210,15 +211,15 @@ static class Program
         }
 
         arduino.Close();
-        Console.WriteLine("\n\nDetenido.");
+        Console.WriteLine("\n\nStopped.");
 
         if (descartadas > 0)
-            Console.WriteLine($"({descartadas} lineas incompletas descartadas, es normal al arrancar)");
+            Console.WriteLine($"({descartadas} incomplete lines discarded, normal at startup)");
 
         if (Lecturas.Count == 0)
         {
-            Console.WriteLine("No llego ningun dato valido. Comprueba que subiste el sketch");
-            Console.WriteLine("firmware_arduino a la placa.");
+            Console.WriteLine("No valid data arrived. Check that you uploaded the");
+            Console.WriteLine("firmware_arduino sketch to the board.");
             return 1;
         }
 
@@ -228,7 +229,7 @@ static class Program
     }
 
     // =========================================================================
-    // 1. Encontrar la placa
+    // 1. Find the board
     // =========================================================================
     static string? DetectarPuerto()
     {
@@ -236,33 +237,33 @@ static class Program
 
         if (puertos.Length == 0)
         {
-            Console.WriteLine("No se detecto ningun puerto serie.");
-            Console.WriteLine("Revisa que la placa este conectada por USB.");
-            Console.WriteLine("Con placas clonicas suele faltar el driver del CH340.");
+            Console.WriteLine("No serial port was detected.");
+            Console.WriteLine("Check that the board is connected over USB.");
+            Console.WriteLine("Clone boards are often missing the CH340 driver.");
             return null;
         }
 
-        Console.WriteLine("Puertos disponibles:");
+        Console.WriteLine("Available ports:");
         foreach (var p in puertos) Console.WriteLine($"   {p}");
 
         if (puertos.Length == 1)
         {
-            Console.WriteLine($"\nSolo hay un puerto; se usara {puertos[0]}");
+            Console.WriteLine($"\nThere is only one port; using {puertos[0]}");
             return puertos[0];
         }
 
-        Console.WriteLine("\nHay varios puertos. Indica cual, por ejemplo:");
+        Console.WriteLine("\nThere are several ports. Say which one, for example:");
         Console.WriteLine("   dotnet run COM3");
         return null;
     }
 
     // =========================================================================
-    // 2. Interpretar una linea
+    // 2. Interpret a line
     // =========================================================================
     /// <summary>
-    /// Convierte una linea CSV en una Lectura. Devuelve null si no sirve.
-    /// Se comprueba el numero de campos ANTES de convertir nada: asi una linea
-    /// partida por la mitad se descarta en vez de reventar el programa.
+    /// Turns a CSV line into a Lectura. Returns null if it is unusable.
+    /// The number of fields is checked BEFORE converting anything: that way a
+    /// line cut in half is dropped instead of crashing the program.
     /// </summary>
     static Lectura? Parsear(string linea, string[] columnas)
     {
@@ -271,8 +272,8 @@ static class Program
 
         for (int i = 0; i < partes.Length; i++) partes[i] = partes[i].Trim();
 
-        // Se localiza cada campo POR NOMBRE, no por posicion: si mañana la placa
-        // cambia el orden de las columnas, esto sigue funcionando.
+        // Each field is found BY NAME, not by position: if the board ever
+        // changes the column order, this keeps working.
         int Indice(string nombre) => Array.IndexOf(columnas, nombre);
 
         int iNum = Indice("LECTURA"), iMs = Indice("MILIS"),
@@ -290,12 +291,12 @@ static class Program
     }
 
     // =========================================================================
-    // 3. Guardar
+    // 3. Save
     // =========================================================================
     /// <summary>
-    /// Visual Studio no ejecuta desde la carpeta del proyecto sino desde la de
-    /// compilacion, asi que el CSV acabaria enterrado ahi dentro. Se sube por el
-    /// arbol hasta dar con la carpeta que contiene el .csproj.
+    /// Visual Studio does not run from the project folder but from the build
+    /// folder, so the CSV would end up buried in there. It walks up the tree
+    /// until it finds the folder that holds the .csproj.
     /// </summary>
     static string CarpetaDelProyecto()
     {
@@ -319,39 +320,39 @@ static class Program
                         $"{l.DistanciaCm.ToString("F1", CultureInfo.InvariantCulture)}," +
                         $"{l.Zona},{l.Estado}");
 
-        Console.WriteLine($"\n{Lecturas.Count} lecturas guardadas en  {Path.GetFileName(nombre)}");
+        Console.WriteLine($"\n{Lecturas.Count} readings saved to  {Path.GetFileName(nombre)}");
         Console.WriteLine($"   ({Path.GetDirectoryName(nombre)})");
     }
 
     // =========================================================================
-    // 4. El informe: que se puede sacar de los datos
+    // 4. The report: what can be learned from the data
     // =========================================================================
     static void Informe()
     {
         int total = Lecturas.Count;
         double segundos = total * PeriodoEnvioMs / 1000.0;
 
-        // Las distancias reales, sin los -1 de "no vi nada".
+        // The real distances, without the -1 values meaning "I saw nothing".
         var validas = Lecturas.Where(l => l.DistanciaCm != SinEco)
                               .Select(l => l.DistanciaCm).ToList();
 
         Console.WriteLine("\n" + new string('=', 66));
-        Console.WriteLine("INFORME DE LA SESION");
+        Console.WriteLine("SESSION REPORT");
         Console.WriteLine(new string('=', 66));
-        Console.WriteLine($"  Lecturas recibidas ....... {total}");
-        Console.WriteLine($"  Duracion ................. {segundos:F1} s");
+        Console.WriteLine($"  Readings received ........ {total}");
+        Console.WriteLine($"  Duration ................. {segundos:F1} s");
 
         if (validas.Count > 0)
         {
-            Console.WriteLine($"  Distancia minima ......... {validas.Min():F1} cm");
-            Console.WriteLine($"  Distancia maxima ......... {validas.Max():F1} cm");
-            Console.WriteLine($"  Distancia media .......... {validas.Average():F1} cm");
+            Console.WriteLine($"  Minimum distance ......... {validas.Min():F1} cm");
+            Console.WriteLine($"  Maximum distance ......... {validas.Max():F1} cm");
+            Console.WriteLine($"  Average distance ......... {validas.Average():F1} cm");
         }
         int sinEco = total - validas.Count;
-        Console.WriteLine($"  Lecturas sin eco ......... {sinEco}  ({sinEco * 100.0 / total:F0} %)");
+        Console.WriteLine($"  Readings with no echo .... {sinEco}  ({sinEco * 100.0 / total:F0} %)");
 
-        // --- Tiempo en cada zona --------------------------------------------
-        Console.WriteLine("\n  Tiempo en cada zona:");
+        // --- Time in each zone ----------------------------------------------
+        Console.WriteLine("\n  Time in each zone:");
         foreach (var g in Lecturas.GroupBy(l => l.Zona).OrderByDescending(g => g.Count()))
         {
             double seg = g.Count() * PeriodoEnvioMs / 1000.0;
@@ -360,21 +361,21 @@ static class Program
             Console.WriteLine($"     {g.Key,-9} {seg,6:F1} s  {pct,5:F1} %  {barra}");
         }
 
-        // --- La maquina: en marcha o detenida -------------------------------
-        // Esto es lo del ejemplo de la maquina de
-        // coser: medir cuanto trabaja y cuanto se detiene.
+        // --- The machine: running or stopped --------------------------------
+        // This is the sewing machine example: measure how much it works and
+        // how much it stops.
         int enMarcha = Lecturas.Count(l => l.Estado == "EN_MARCHA");
         int detenida = total - enMarcha;
 
-        Console.WriteLine("\n  Estado de la maquina:");
-        Console.WriteLine($"     EN MARCHA {enMarcha * PeriodoEnvioMs / 1000.0,6:F1} s  " +
+        Console.WriteLine("\n  Machine state:");
+        Console.WriteLine($"     RUNNING   {enMarcha * PeriodoEnvioMs / 1000.0,6:F1} s  " +
                           $"({enMarcha * 100.0 / total:F0} %)");
-        Console.WriteLine($"     DETENIDA  {detenida * PeriodoEnvioMs / 1000.0,6:F1} s  " +
+        Console.WriteLine($"     STOPPED   {detenida * PeriodoEnvioMs / 1000.0,6:F1} s  " +
                           $"({detenida * 100.0 / total:F0} %)");
 
-        // --- Cuantas veces tuvo que parar -----------------------------------
-        // Se cuentan las TRANSICIONES, no las lecturas: pasar de EN_MARCHA a
-        // DETENIDA es UNA parada, aunque dure veinte lecturas seguidas.
+        // --- How many times it had to stop ----------------------------------
+        // TRANSITIONS are counted, not readings: going from EN_MARCHA to
+        // DETENIDA is ONE stop, even if it lasts twenty readings in a row.
         int paradas = 0, racha = 0, rachaLarga = 0;
         string? anterior = null;
         foreach (var l in Lecturas)
@@ -388,9 +389,9 @@ static class Program
             anterior = l.Estado;
         }
 
-        Console.WriteLine($"\n     Veces que se detuvo ... {paradas}");
+        Console.WriteLine($"\n     Times it stopped ...... {paradas}");
         if (paradas > 0)
-            Console.WriteLine($"     Parada mas larga ...... {rachaLarga * PeriodoEnvioMs / 1000.0:F1} s");
+            Console.WriteLine($"     Longest stop .......... {rachaLarga * PeriodoEnvioMs / 1000.0:F1} s");
         Console.WriteLine(new string('=', 66));
     }
 }

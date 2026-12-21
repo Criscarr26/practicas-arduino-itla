@@ -1,5 +1,5 @@
 
-# Los videos van en la carpeta compartida, no en el repositorio
+# Videos go in the shared folder, not in the repository
 *.mp4
 *.mov
 *.mkv
@@ -9,6 +9,6 @@ __pycache__/
 *.csv
 grafica_*.png
 
-# Compilacion de .NET (el proyecto de C# de la Tarea 5)
+# .NET build output (the C# project from Assignment 5)
 bin/
 obj/
