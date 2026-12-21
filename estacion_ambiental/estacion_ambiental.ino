@@ -1,165 +1,167 @@
 /*
   ============================================================================
-  Estacion ambiental: temperatura, humedad, luz y display  (simulador)
-               Las cuatro variantes: A + B + C + D
+  Environmental station: temperature, humidity, light and display (simulator)
+               All four variants: A + B + C + D
   ============================================================================
-  Autor : Cristian Carrera
+  Author : Cristian Carrera
 
-  Se uso asistencia de IA (Claude) para depurar y documentar. El montaje, la
-  calibracion y las pruebas sobre la placa son propios.
-  Entorno    : simulador Wokwi (Arduino Cloud NO tiene simulador; ver el .md)
-
-  ============================================================================
-  QUE CUBRE (las cuatro opciones a la vez)
-  ============================================================================
-    A) Temperatura -> LED verde/rojo, zumbido continuo, S.O.S. en critico
-    B) Humedad     -> misma logica de tres estados, con umbrales propios
-    C) Luz         -> S.O.S. cuando NO hay luz en el ambiente
-    D) Display     -> LCD 16x2 mostrando valores y estado, actualizado solo
+  AI assistance (Claude) was used to debug and document. The wiring, the
+  calibration and the tests on the board are my own.
+  Environment : Wokwi simulator (Arduino Cloud has NO simulator; see the .md)
 
   ============================================================================
-  INVESTIGACION PREVIA 1: ESTRUCTURAS DE CONTROL
+  WHAT IT COVERS (all four options at once)
   ============================================================================
-    if / else if -> decide por RANGOS. Clasifica temperatura y humedad.
-    switch       -> elige entre VALORES discretos. Actua segun el estado ya
-                    calculado y traduce el estado a texto para el display.
-                    OJO: switch no admite rangos, solo constantes. Por eso
-                    primero se decide con if y luego se actua con switch.
-    for          -> repite un numero CONOCIDO de veces. Recorre los tres
-                    canales del LED RGB y los pasos del patron S.O.S.
-    while        -> repite MIENTRAS se cumpla algo. El propio loop() de
-                    Arduino es en el fondo un while(true).
+    A) Temperature -> green/red LED, steady buzz, S.O.S. when critical
+    B) Humidity    -> same three-state logic, with its own thresholds
+    C) Light       -> S.O.S. when there is NO light in the room
+    D) Display     -> 16x2 LCD showing values and state, updated on its own
 
   ============================================================================
-  INVESTIGACION PREVIA 2: MEDIDOR DE TEMPERATURA Y HUMEDAD (DHT)
+  PRIOR RESEARCH 1: CONTROL STRUCTURES
   ============================================================================
-  Un solo componente mide las dos magnitudes.
-
-     DHT11: temperatura 0 a 50 C (+/-2 C), humedad 20-90 % (+/-5 %)
-     DHT22: temperatura -40 a 80 C (+/-0.5 C), humedad 0-100 % (+/-2 %)
-
-  Por dentro lleva dos sensores en la misma capsula: para la humedad, un
-  sustrato entre dos electrodos cuya CAPACIDAD cambia al absorber vapor de
-  agua; para la temperatura, un termistor NTC, una resistencia que baja su
-  valor al calentarse.
-
-  Se comunica por UN SOLO CABLE con protocolo propio (no es I2C ni SPI): el
-  micro tira la linea a cero unos 18 ms, la suelta, y el sensor responde con
-  40 bits. Cada bit se codifica por la DURACION del pulso alto: ~26 us es un
-  0 y ~70 us es un 1. Por eso se usa una libreria.
-
-  LIMITE IMPORTANTE: no admite mas de una lectura por segundo. Consultarlo
-  mas rapido devuelve NaN.
+    if / else if -> decides by RANGES. Classifies temperature and humidity.
+    switch       -> picks among discrete VALUES. Acts on the state already
+                    computed and turns the state into text for the display.
+                    NOTE: switch does not take ranges, only constants. That
+                    is why it first decides with if and then acts with switch.
+    for          -> repeats a KNOWN number of times. Walks through the three
+                    channels of the RGB LED and the steps of the S.O.S. pattern.
+    while        -> repeats WHILE something holds. Arduino's own loop() is,
+                    at heart, a while(true).
 
   ============================================================================
-  INVESTIGACION PREVIA 3: DETECTOR DE AUSENCIA DE LUZ (LDR)
+  PRIOR RESEARCH 2: TEMPERATURE AND HUMIDITY SENSOR (DHT)
   ============================================================================
-  Una fotorresistencia (LDR) es una resistencia que CAMBIA su valor con la
-  luz que recibe: a oscuras sube a megaohmios y con luz baja a cientos de
-  ohmios.
+  A single component measures both quantities.
 
-  Como Arduino solo mide VOLTAJE y no resistencia, se monta un DIVISOR DE
-  TENSION: la LDR en serie con una resistencia fija de 10k. El punto medio
-  va a una entrada analogica. Al cambiar la LDR, cambia el reparto del
-  voltaje y analogRead() lo detecta.
+     DHT11: temperature 0 to 50 C (+/-2 C), humidity 20-90 % (+/-5 %)
+     DHT22: temperature -40 to 80 C (+/-0.5 C), humidity 0-100 % (+/-2 %)
 
-  El modulo del simulador ya trae el divisor incorporado y entrega la señal
-  lista en su pin AO. Devuelve 0-1023: valores BAJOS son oscuridad.
+  Inside it has two sensors in the same capsule: for humidity, a substrate
+  between two electrodes whose CAPACITANCE changes as it absorbs water vapor;
+  for temperature, an NTC thermistor, a resistor whose value drops as it
+  heats up.
 
-  ============================================================================
-  INVESTIGACION PREVIA 4: LA PANTALLA LCD 1602
-  ============================================================================
-  1602 = 16 columnas x 2 filas, con controlador HD44780, estandar desde los
-  años ochenta. Se usa en MODO DE 4 BITS: cada byte se manda en dos mitades,
-  gastando 4 pines de datos en vez de 8.
+  It talks over ONE SINGLE WIRE with its own protocol (it is not I2C or SPI):
+  the micro pulls the line low for about 18 ms, releases it, and the sensor
+  answers with 40 bits. Each bit is encoded by the LENGTH of the high pulse:
+  ~26 us is a 0 and ~70 us is a 1. That is why a library is used.
 
-  Pines de control:
-     RS -> indica si lo enviado es COMANDO (0) o CARACTER (1)
-     E  -> pulso de habilitacion; el dato se lee en su flanco
-
-  EL CONTRASTE ES EL PROBLEMA: el pin V0 pide un voltaje intermedio. Sin nada
-  conectado ahi la pantalla se ve toda blanca y parece que el codigo falla; es
-  el error numero uno con este display.
-
-  Lo normal es resolverlo con un potenciometro, que ademas deja ajustarlo. Sin
-  potenciometro sirve una resistencia fija entre V0 y GND: 1k para empezar,
-  2.2k si se ve palido, 470 si se ve muy oscuro. Queda fijo, pero se lee.
-
-  Y si no hay ninguna de las dos, se pone USAR_LCD en false y se entregan las
-  variantes A, B y C, que ya es mas de lo necesario.
+  IMPORTANT LIMIT: it does not allow more than one reading per second.
+  Querying it faster returns NaN.
 
   ============================================================================
-  INVESTIGACION PREVIA 5: ¿SOPORTA ARDUINO HILOS Y TAREAS?
+  PRIOR RESEARCH 3: DARKNESS DETECTOR (LDR)
   ============================================================================
-  El ATmega328P del UNO tiene UN nucleo, sin sistema operativo: hilos reales
-  NO hay. Pero si hay CONCURRENCIA, que no es lo mismo que paralelismo.
+  A photoresistor (LDR) is a resistor whose value CHANGES with the light it
+  receives: in the dark it rises to megaohms and in light it drops to a few
+  hundred ohms.
 
-     Secuencial  -> una instruccion tras otra, bloqueando
-     Concurrente -> varias tareas PROGRESAN INTERCALADAS      (si, con millis)
-     Paralelo    -> varias tareas se ejecutan A LA VEZ        (no: 1 nucleo)
-     Distribuido -> tareas en MAQUINAS distintas, por mensajes (si, con red)
+  Since Arduino only measures VOLTAGE and not resistance, a VOLTAGE DIVIDER
+  is built: the LDR in series with a fixed 10k resistor. The midpoint goes to
+  an analog input. When the LDR changes, the voltage split changes and
+  analogRead() picks it up.
 
-  Este programa lo EXIGE: hay que leer el DHT cada 2 s, leer la luz cada
-  200 ms, refrescar la pantalla cada 500 ms y hacer sonar un S.O.S. cuyos
-  simbolos duran 150 o 450 ms. Todo a la vez. Con delay() la pantalla se
-  congelaria mientras suena la alarma.
-
-  Por eso NO HAY UN SOLO delay() DENTRO DEL loop(), y hasta el S.O.S. esta
-  escrito como maquina de estados que avanza paso a paso.
+  The simulator module already has the divider built in and delivers the
+  signal ready on its AO pin. It returns 0-1023: LOW values mean darkness.
 
   ============================================================================
-  UMBRALES: DE DONDE SALEN (no son inventados)
+  PRIOR RESEARCH 4: THE 1602 LCD SCREEN
   ============================================================================
-  TEMPERATURA CORPORAL - rangos clinicos de uso comun:
-     < 36.0 C ........ HIPOTERMIA
-     36.0 - 37.2 C ... NORMAL      (la media aceptada es 36.5-37.0)
-     37.3 - 38.9 C ... FIEBRE      (precaucion)
-     >= 39.0 C ....... CRITICO     (fiebre alta)
+  1602 = 16 columns x 2 rows, with an HD44780 controller, a standard since
+  the eighties. It is used in 4-BIT MODE: each byte is sent in two halves,
+  using 4 data pins instead of 8.
 
-  HUMEDAD RELATIVA DE INTERIORES - la EPA de EE.UU. y la norma ASHRAE 55
-  recomiendan mantener el interior entre 30 % y 60 % para limitar moho y
-  acaros; por debajo de 20 % aparece irritacion respiratoria:
+  Control pins:
+     RS -> says whether what is sent is a COMMAND (0) or a CHARACTER (1)
+     E  -> enable pulse; the data is read on its edge
+
+  CONTRAST IS THE PROBLEM: the V0 pin needs an in-between voltage. With
+  nothing connected there the screen looks all white and the code seems to
+  be failing; it is the number one mistake with this display.
+
+  The usual fix is a potentiometer, which also lets you adjust it. Without a
+  potentiometer, a fixed resistor between V0 and GND works: 1k to start,
+  2.2k if it looks pale, 470 if it looks too dark. It stays fixed, but it is
+  readable.
+
+  And if neither is available, set USAR_LCD to false and hand in variants
+  A, B and C, which is already more than required.
+
+  ============================================================================
+  PRIOR RESEARCH 5: DOES ARDUINO SUPPORT THREADS AND TASKS?
+  ============================================================================
+  The UNO's ATmega328P has ONE core and no operating system: there are NO
+  real threads. But there IS CONCURRENCY, which is not the same as parallelism.
+
+     Sequential  -> one instruction after another, blocking
+     Concurrent  -> several tasks MAKE PROGRESS INTERLEAVED    (yes, with millis)
+     Parallel    -> several tasks run AT THE SAME TIME         (no: 1 core)
+     Distributed -> tasks on different MACHINES, via messages  (yes, with a network)
+
+  This program REQUIRES it: it has to read the DHT every 2 s, read the light
+  every 200 ms, refresh the screen every 500 ms and sound an S.O.S. whose
+  symbols last 150 or 450 ms. All at once. With delay() the screen would
+  freeze while the alarm sounds.
+
+  That is why there is NOT A SINGLE delay() INSIDE loop(), and even the
+  S.O.S. is written as a state machine that advances step by step.
+
+  ============================================================================
+  THRESHOLDS: WHERE THEY COME FROM (they are not made up)
+  ============================================================================
+  BODY TEMPERATURE - commonly used clinical ranges:
+     < 36.0 C ........ HYPOTHERMIA
+     36.0 - 37.2 C ... NORMAL      (the accepted mean is 36.5-37.0)
+     37.3 - 38.9 C ... FEVER       (caution)
+     >= 39.0 C ....... CRITICAL    (high fever)
+
+  INDOOR RELATIVE HUMIDITY - the US EPA and the ASHRAE 55 standard recommend
+  keeping indoor air between 30 % and 60 % to limit mold and dust mites;
+  below 20 % respiratory irritation appears:
      30 - 60 % ....... NORMAL
-     20-30 % / 60-70 % PRECAUCION
-     < 20 % o > 70 % . CRITICO
+     20-30 % / 60-70 % CAUTION
+     < 20 % or > 70 %  CRITICAL
 
-  ADVERTENCIA HONESTA: el DHT11 es un sensor de AMBIENTE, no un termometro
-  clinico. Su precision de +/-2 C es enorme para medir fiebre, donde un grado
-  decide. Aqui se usa para DEMOSTRAR la logica de umbrales. En un producto
-  real haria falta un MLX90614 infrarrojo o un DS18B20.
-
-  ============================================================================
-  PRIORIDAD DE LA ALARMA (tres subsistemas piden el mismo zumbador)
-  ============================================================================
-  Solo hay un buzzer y tres opciones pueden querer usarlo. Se resuelve con
-  una jerarquia explicita, de mas grave a menos grave:
-
-     1. Temperatura CRITICA .... S.O.S.
-     2. Humedad CRITICA ........ S.O.S.
-     3. Oscuridad (opcion C) ... S.O.S.
-     4. Temperatura o humedad en PRECAUCION ... zumbido continuo
-     5. Todo normal ............ silencio
+  HONEST WARNING: the DHT11 is an AMBIENT sensor, not a clinical thermometer.
+  Its +/-2 C accuracy is huge for measuring fever, where one degree decides.
+  Here it is used to DEMONSTRATE the threshold logic. A real product would
+  need an MLX90614 infrared sensor or a DS18B20.
 
   ============================================================================
-  MONTAJE (verificado en Wokwi: 7 piezas, 0 errores)
+  ALARM PRIORITY (three subsystems want the same buzzer)
+  ============================================================================
+  There is only one buzzer and three options may want to use it. It is
+  resolved with an explicit hierarchy, from most to least serious:
+
+     1. CRITICAL temperature .... S.O.S.
+     2. CRITICAL humidity ....... S.O.S.
+     3. Darkness (option C) ..... S.O.S.
+     4. Temperature or humidity at CAUTION ... steady buzz
+     5. All normal .............. silence
+
+  ============================================================================
+  WIRING (checked in Wokwi: 7 parts, 0 errors)
   ============================================================================
      DHT      DATA -> D2      VCC -> 5V    GND -> GND
      Buzzer   (+)  -> D8      (-)  -> GND
-     LED RGB  R -> D5   G -> D6   B -> D9   COM -> GND
+     RGB LED  R -> D5   G -> D6   B -> D9   COM -> GND
      LDR      AO   -> A0      VCC -> 5V    GND -> GND
      LCD1602  RS -> D12   E -> D11   D4 -> D7   D5 -> D4   D6 -> D3   D7 -> D10
-              VSS/RW/K -> GND    VDD/A -> 5V    V0 -> potenciometro 10k
+              VSS/RW/K -> GND    VDD/A -> 5V    V0 -> 10k potentiometer
 
-  POR QUE ESOS PINES: el RGB necesita PWM de verdad, y se le reservan 5, 6 y
-  9. Se evitan los pines 3 y 11 para PWM porque tone() usa el Timer2, que es
-  el mismo del PWM en esos dos pines: el color cambiaria solo al sonar la
-  alarma. El LCD si puede ir en 3 y 11 porque solo usa digitalWrite.
+  WHY THOSE PINS: the RGB needs real PWM, so 5, 6 and 9 are reserved for it.
+  Pins 3 and 11 are avoided for PWM because tone() uses Timer2, which is the
+  same timer as the PWM on those two pins: the color would change on its own
+  when the alarm sounds. The LCD can go on 3 and 11 because it only uses
+  digitalWrite.
 
   ============================================================================
-  LIBRERIAS
+  LIBRARIES
   ============================================================================
-     "DHT sensor library" de Adafruit + "Adafruit Unified Sensor"
-     LiquidCrystal viene incluida con el IDE.
+     Adafruit's "DHT sensor library" + "Adafruit Unified Sensor"
+     LiquidCrystal comes bundled with the IDE.
   ============================================================================
 */
 
@@ -170,43 +172,43 @@
 // Hardware
 // ---------------------------------------------------------------------------
 #define PIN_DHT   2
-#define TIPO_DHT  DHT11        // el del kit Elegoo es el DHT11, la pieza azul.
-                               // En Wokwi la pieza es DHT22: alli hay que
-                               // cambiar esta linea, y solo esta.
+#define TIPO_DHT  DHT11        // the one in the Elegoo kit is the DHT11, the blue part.
+                               // In Wokwi the part is a DHT22: there you have to
+                               // change this line, and only this one.
 
 const int PIN_ZUMBADOR = 8;
 
 // ---------------------------------------------------------------------------
-// QUE TIPO DE ZUMBADOR HAY CONECTADO
+// WHAT TYPE OF BUZZER IS CONNECTED
 //
-// Pasivo : no suena solo, hay que darle la frecuencia con tone().
-// Activo : trae su propio oscilador; basta con darle corriente.
+// Passive : does not sound on its own; it needs the frequency from tone().
+// Active  : has its own oscillator; giving it power is enough.
 //
-// El del montaje es ACTIVO, comprobado con el sketch Prueba_Zumbador: sono en
-// la fase de 5V fijo y no en la de tone(). Por eso esto va en false.
+// The one in the build is ACTIVE, checked with the Prueba_Zumbador sketch: it
+// sounded in the steady 5V phase and not in the tone() one. That is why this is false.
 //
-// Con un zumbador activo no se pueden hacer tonos distintos, pero las dos
-// alarmas se siguen distinguiendo igual de bien, porque lo que las diferencia
-// es el RITMO: el zumbido es continuo y el S.O.S. es el patron de Morse.
+// An active buzzer cannot play different tones, but the two alarms can
+// still be told apart just as well, because what sets them apart is the
+// RHYTHM: the buzz is steady and the S.O.S. is the Morse pattern.
 // ---------------------------------------------------------------------------
 const bool ZUMBADOR_PASIVO = false;
 
 // ---------------------------------------------------------------------------
-// ¿HAY PANTALLA CONECTADA?  (la variante con display)
+// IS A SCREEN CONNECTED?  (the display variant)
 //
-// El LCD necesita un potenciometro para el contraste: el pin V0 pide un
-// voltaje intermedio y sin el la pantalla se ve toda blanca. Sin potenciometro
-// hay dos salidas:
+// The LCD needs a potentiometer for contrast: the V0 pin needs an
+// in-between voltage, and without it the screen looks all white. Without a potentiometer
+// there are two ways out:
 //
-//   a) Dejar esto en false. Las opciones A, B y C siguen funcionando enteras,
-//      y con una sola de las cuatro ya bastaba, asi que va de sobra.
+//   a) Leave this false. Options A, B and C keep working in full,
+//      and just one of the four was enough, so it is more than covered.
 //
-//   b) Sustituir el potenciometro por una resistencia fija entre V0 y GND
-//      (empezar por 1k; si se ve muy palido probar 2.2k, si muy oscuro 470).
-//      No se puede ajustar despues, pero se lee. Entonces poner esto en true.
+//   b) Replace the potentiometer with a fixed resistor between V0 and GND
+//      (start with 1k; if it looks too pale try 2.2k, if too dark 470).
+//      It cannot be adjusted afterwards, but it is readable. Then set this to true.
 //
-// Con esto en false el programa ni siquiera toca los seis pines del LCD, asi
-// que quedan libres por si hacen falta para otra cosa.
+// With this false the program does not even touch the six LCD pins, so
+// they stay free in case they are needed for something else.
 // ---------------------------------------------------------------------------
 const bool USAR_LCD = false;
 const int PIN_ROJO     = 5;    // PWM
@@ -214,14 +216,14 @@ const int PIN_VERDE    = 6;    // PWM
 const int PIN_AZUL     = 9;    // PWM
 const int PIN_LDR      = A0;
 
-const bool CATODO_COMUN = true;   // false si el RGB es de anodo comun
+const bool CATODO_COMUN = true;   // false if the RGB is common anode
 
 // LiquidCrystal(RS, E, D4, D5, D6, D7)
 LiquidCrystal lcd(12, 11, 7, 4, 3, 10);
 DHT dht(PIN_DHT, TIPO_DHT);
 
 // ---------------------------------------------------------------------------
-// Umbrales justificados arriba
+// Thresholds justified above
 // ---------------------------------------------------------------------------
 const float T_HIPOTERMIA = 36.0;
 const float T_NORMAL_MAX = 37.2;
@@ -232,24 +234,24 @@ const float H_NORMAL_MIN   = 30.0;
 const float H_NORMAL_MAX   = 60.0;
 const float H_CRITICA_ALTA = 70.0;
 
-// analogRead: por debajo de esto se considera que NO hay luz
+// analogRead: below this, there is considered to be NO light
 const int UMBRAL_OSCURIDAD = 300;
 
 // ---------------------------------------------------------------------------
-// Ritmos de las tareas concurrentes (ms). Ningun delay() dentro del loop().
+// Rhythms of the concurrent tasks (ms). No delay() inside loop().
 // ---------------------------------------------------------------------------
-const unsigned long PERIODO_DHT      = 2000;   // el DHT no admite mas rapido
+const unsigned long PERIODO_DHT      = 2000;   // the DHT does not allow faster
 const unsigned long PERIODO_LUZ      = 200;
 const unsigned long PERIODO_PANTALLA = 500;
 const unsigned long PERIODO_SERIE    = 2000;
 const unsigned long UNIDAD_MORSE     = 150;
 
 // ---------------------------------------------------------------------------
-// Estados
+// States
 // ---------------------------------------------------------------------------
 enum Nivel { SIN_LECTURA, NORMAL, PRECAUCION, CRITICO };
 
-// Que alarma esta sonando ahora mismo
+// Which alarm is sounding right now
 enum Alarma { SIN_ALARMA, ZUMBIDO, SOS };
 
 float temperatura = 0, humedad = 0;
@@ -265,15 +267,15 @@ unsigned long tDht = 0, tLuz = 0, tPantalla = 0, tSerie = 0, tMorse = 0;
 bool alternaPantalla = false;
 
 // ---------------------------------------------------------------------------
-// Patron S.O.S. en Morse, en unidades. Los indices PARES suenan y los
-// IMPARES callan, porque el patron alterna siempre: guardar solo las
-// duraciones ahorra la mitad de la tabla.
+// S.O.S. pattern in Morse, in units. The EVEN indexes sound and the
+// ODD ones are silent, because the pattern always alternates: storing only the
+// durations saves half the table.
 //    S = . . .    O = _ _ _    S = . . .
 // ---------------------------------------------------------------------------
 const uint8_t PATRON_SOS[] = {
-  1, 1, 1, 1, 1, 3,     // S y separacion de letra
-  3, 1, 3, 1, 3, 3,     // O y separacion de letra
-  1, 1, 1, 1, 1, 7      // S y separacion de mensaje
+  1, 1, 1, 1, 1, 3,     // S and letter gap
+  3, 1, 3, 1, 3, 3,     // O and letter gap
+  1, 1, 1, 1, 1, 7      // S and message gap
 };
 const int PASOS_SOS = sizeof(PATRON_SOS) / sizeof(PATRON_SOS[0]);
 int  pasoMorse = 0;
@@ -283,26 +285,26 @@ bool morseArrancado = false;
 void setup() {
   Serial.begin(9600);
 
-  // for: recorre los tres canales del RGB. Numero de vueltas conocido.
+  // for: walks through the three RGB channels. Known number of passes.
   const int canales[] = { PIN_ROJO, PIN_VERDE, PIN_AZUL };
   for (int i = 0; i < 3; i++) pinMode(canales[i], OUTPUT);
   pinMode(PIN_ZUMBADOR, OUTPUT);
 
   if (USAR_LCD) {
     lcd.begin(16, 2);
-    lcd.print(F("Estacion ambiental"));
+    lcd.print(F("Env. station"));
     lcd.setCursor(0, 1);
     lcd.print(F("ITLA"));
   }
 
   dht.begin();
 
-  Serial.println(F("== Estacion ambiental =="));
+  Serial.println(F("== Environmental station =="));
   Serial.println(F("Cristian Carrera"));
-  Serial.println(F("Temperatura + humedad + luz + display"));
+  Serial.println(F("Temperature + humidity + light + display"));
   Serial.println();
 
-  // Prueba de los tres colores: comprueba el cableado del RGB de un vistazo.
+  // Three-color test: checks the RGB wiring at a glance.
   ponerColor(255, 0, 0); delay(300);
   ponerColor(0, 255, 0); delay(300);
   ponerColor(0, 0, 255); delay(300);
@@ -312,23 +314,23 @@ void setup() {
 }
 
 // ---------------------------------------------------------------------------
-// loop() = planificador cooperativo. Sin un solo delay().
-// (Los tres delay(300) del setup son la prueba inicial de color, antes de que
-//  exista nada que bloquear: en ese momento el programa aun no mide nada.)
+// loop() = cooperative scheduler. Not a single delay().
+// (The three delay(300) calls in setup are the initial color test, before
+//  there is anything to block: at that point the program measures nothing yet.)
 // ---------------------------------------------------------------------------
 void loop() {
   unsigned long ahora = millis();
 
-  tareaLeerDHT(ahora);        // opciones A y B
-  tareaLeerLuz(ahora);        // opcion C
-  tareaDecidirAlarma();       // jerarquia entre las tres
+  tareaLeerDHT(ahora);        // options A and B
+  tareaLeerLuz(ahora);        // option C
+  tareaDecidirAlarma();       // hierarchy among the three
   tareaLuzYSonido(ahora);
-  tareaPantalla(ahora);       // opcion D
+  tareaPantalla(ahora);       // option D
   tareaSerie(ahora);
 }
 
 // ===========================================================================
-// TAREA 1 - Temperatura y humedad (opciones A y B)
+// TASK 1 - Temperature and humidity (options A and B)
 // ===========================================================================
 void tareaLeerDHT(unsigned long ahora) {
   if (ahora - tDht < PERIODO_DHT) return;
@@ -337,12 +339,12 @@ void tareaLeerDHT(unsigned long ahora) {
   float h = dht.readHumidity();
   float t = dht.readTemperature();
 
-  // isnan detecta lectura fallida: cable suelto o consulta demasiado rapida.
-  // Hay que comprobarlo SIEMPRE.
+  // isnan detects a failed reading: loose wire or a query that came too fast.
+  // It must ALWAYS be checked.
   if (isnan(h) || isnan(t)) {
     lecturaOk = false;
     nivelTemp = nivelHum = SIN_LECTURA;
-    Serial.println(F("ERROR: no se pudo leer el sensor DHT"));
+    Serial.println(F("ERROR: could not read the DHT sensor"));
     return;
   }
 
@@ -353,9 +355,9 @@ void tareaLeerDHT(unsigned long ahora) {
   nivelHum    = clasificarHumedad(h);
 }
 
-// if/else if porque las condiciones son RANGOS.
+// if/else if because the conditions are RANGES.
 Nivel clasificarTemperatura(float t) {
-  if (t < T_HIPOTERMIA)      return PRECAUCION;   // hipotermia tambien alerta
+  if (t < T_HIPOTERMIA)      return PRECAUCION;   // hypothermia also warns
   else if (t <= T_NORMAL_MAX) return NORMAL;
   else if (t <= T_FIEBRE_MAX) return PRECAUCION;
   else                        return CRITICO;
@@ -370,7 +372,7 @@ Nivel clasificarHumedad(float h) {
 }
 
 // ===========================================================================
-// TAREA 2 - Detector de ausencia de luz (opcion C)
+// TASK 2 - Darkness detector (option C)
 // ===========================================================================
 void tareaLeerLuz(unsigned long ahora) {
   if (ahora - tLuz < PERIODO_LUZ) return;
@@ -381,23 +383,23 @@ void tareaLeerLuz(unsigned long ahora) {
 }
 
 // ===========================================================================
-// TAREA 3 - Jerarquia de la alarma
-// Un solo zumbador y tres subsistemas que lo quieren. Se decide aqui, en un
-// solo sitio, en vez de que cada tarea escriba por su cuenta y se pisen.
+// TASK 3 - Alarm hierarchy
+// One buzzer and three subsystems that want it. It is decided here, in a
+// single place, instead of each task writing on its own and stepping on each other.
 // ===========================================================================
 void tareaDecidirAlarma() {
   if (nivelTemp == CRITICO || nivelHum == CRITICO) {
-    alarmaActual = SOS;                       // 1 y 2: lo mas grave
+    alarmaActual = SOS;                       // 1 and 2: the most serious
   } else if (!hayLuz) {
-    alarmaActual = SOS;                       // 3: oscuridad (opcion C)
+    alarmaActual = SOS;                       // 3: darkness (option C)
   } else if (nivelTemp == PRECAUCION || nivelHum == PRECAUCION) {
-    alarmaActual = ZUMBIDO;                   // 4: precaucion
+    alarmaActual = ZUMBIDO;                   // 4: caution
   } else {
     alarmaActual = SIN_ALARMA;                // 5
   }
 
-  // Al cambiar de alarma se reinicia el S.O.S. para que empiece por el
-  // primer punto y no a mitad del mensaje.
+  // When the alarm changes, the S.O.S. restarts so it begins at the
+  // first dot and not in the middle of the message.
   if (alarmaActual != alarmaAnterior) {
     pasoMorse = 0;
     morseArrancado = false;
@@ -407,35 +409,35 @@ void tareaDecidirAlarma() {
 }
 
 // ===========================================================================
-// TAREA 4 - Color del LED y sonido
-// switch porque la alarma ya es un valor discreto.
+// TASK 4 - LED color and sound
+// switch because the alarm is already a discrete value.
 // ===========================================================================
 void tareaLuzYSonido(unsigned long ahora) {
 
-  // --- Color: manda el nivel mas grave entre temperatura y humedad -------
+  // --- Color: the more serious level of temperature and humidity wins ----
   Nivel peor = (nivelTemp > nivelHum) ? nivelTemp : nivelHum;
 
   if (!hayLuz && peor == NORMAL) {
-    ponerColor(0, 0, 120);              // azul tenue: oscuridad, sin fiebre
+    ponerColor(0, 0, 120);              // dim blue: darkness, no fever
   } else {
     switch (peor) {
-      case SIN_LECTURA: ponerColor(60, 60, 60); break;   // blanco tenue
-      case NORMAL:      ponerColor(0, 255, 0);  break;   // VERDE
-      case PRECAUCION:  ponerColor(255, 90, 0); break;   // NARANJA
-      case CRITICO:     ponerColor(255, 0, 0);  break;   // ROJO
+      case SIN_LECTURA: ponerColor(60, 60, 60); break;   // dim white
+      case NORMAL:      ponerColor(0, 255, 0);  break;   // GREEN
+      case PRECAUCION:  ponerColor(255, 90, 0); break;   // ORANGE
+      case CRITICO:     ponerColor(255, 0, 0);  break;   // RED
     }
   }
 
-  // --- Sonido -----------------------------------------------------------
+  // --- Sound ------------------------------------------------------------
   switch (alarmaActual) {
     case SIN_ALARMA:
       callar();
       break;
 
     case ZUMBIDO:
-      // Tono CONTINUO mientras dure el estado.
-      // Llamar a tone() repetidamente con la misma frecuencia no reinicia
-      // nada, asi que es seguro hacerlo en cada vuelta.
+      // STEADY tone for as long as the state lasts.
+      // Calling tone() repeatedly with the same frequency does not reset
+      // anything, so it is safe to do it on every pass.
       sonar(800);
       break;
 
@@ -446,13 +448,13 @@ void tareaLuzYSonido(unsigned long ahora) {
 }
 
 // ---------------------------------------------------------------------------
-// S.O.S. como MAQUINA DE ESTADOS: no puede usar delay() porque la pantalla y
-// los sensores tienen que seguir funcionando mientras suena.
+// S.O.S. as a STATE MACHINE: it cannot use delay() because the screen and
+// the sensors must keep working while it sounds.
 // ---------------------------------------------------------------------------
 void alarmaSOS(unsigned long ahora) {
-  // Al entrar hay que hacer sonar YA el primer simbolo. Sin esta
-  // comprobacion se esperaria la duracion del paso 0 antes de emitir nada
-  // y el primer punto se perderia.
+  // On entry the first symbol has to sound RIGHT AWAY. Without this
+  // check it would wait for the length of step 0 before emitting anything
+  // and the first dot would be lost.
   if (!morseArrancado) {
     morseArrancado = true;
     tMorse = ahora;
@@ -475,15 +477,15 @@ void aplicarPasoMorse() {
 }
 
 // ---------------------------------------------------------------------------
-// Una sola puerta para el sonido, valida para los dos tipos de zumbador. Asi
-// el resto del programa dice "suena" o "callate" sin tener que saber cual
-// esta conectado; si se cambia la pieza, se toca una linea y nada mas.
+// A single gateway for sound, valid for both buzzer types. That way
+// the rest of the program says "sound" or "be quiet" without knowing which
+// one is connected; if the part changes, one line is touched and nothing else.
 // ---------------------------------------------------------------------------
 void sonar(int frecuencia) {
   if (ZUMBADOR_PASIVO) {
     tone(PIN_ZUMBADOR, frecuencia);
   } else {
-    digitalWrite(PIN_ZUMBADOR, HIGH);   // el activo se enciende y ya
+    digitalWrite(PIN_ZUMBADOR, HIGH);   // the active one just turns on
   }
 }
 
@@ -496,22 +498,22 @@ void callar() {
 }
 
 // ===========================================================================
-// TAREA 5 - Display (opcion D)
-// El LCD es lento, por eso tiene su propia tarea y su propio ritmo.
-// Alterna dos pantallas para caber en 16x2 sin recortar informacion.
+// TASK 5 - Display (option D)
+// The LCD is slow, so it has its own task and its own rhythm.
+// It alternates two screens to fit in 16x2 without cutting information.
 // ===========================================================================
 void tareaPantalla(unsigned long ahora) {
-  if (!USAR_LCD) return;                 // sin pantalla no hay nada que hacer
+  if (!USAR_LCD) return;                 // no screen, nothing to do
   if (ahora - tPantalla < PERIODO_PANTALLA) return;
   tPantalla = ahora;
 
-  // Cada dos refrescos cambia de pantalla (1 segundo por pantalla)
+  // Every two refreshes it switches screen (1 second per screen)
   static uint8_t contador = 0;
   if (++contador >= 2) { contador = 0; alternaPantalla = !alternaPantalla; }
 
   lcd.setCursor(0, 0);
   if (!lecturaOk) {
-    lcd.print(F("Sensor sin dato "));
+    lcd.print(F("Sensor: no data "));
   } else if (!alternaPantalla) {
     lcd.print(F("T:"));
     lcd.print(temperatura, 1);
@@ -519,9 +521,9 @@ void tareaPantalla(unsigned long ahora) {
     lcd.print(humedad, 0);
     lcd.print(F("% "));
   } else {
-    lcd.print(F("Luz:"));
+    lcd.print(F("LDR:"));
     lcd.print(luz);
-    lcd.print(hayLuz ? F(" CLARO  ") : F(" OSCURO "));
+    lcd.print(hayLuz ? F(" BRIGHT ") : F(" DARK   "));
     lcd.print(F("   "));
   }
 
@@ -530,28 +532,28 @@ void tareaPantalla(unsigned long ahora) {
 }
 
 // ---------------------------------------------------------------------------
-// Texto de 16 caracteres justos. El relleno con espacios evita llamar a
-// lcd.clear(), que hace parpadear la pantalla de forma molesta.
+// Text of exactly 16 characters. Padding with spaces avoids calling
+// lcd.clear(), which makes the screen flicker annoyingly.
 // ---------------------------------------------------------------------------
 const __FlashStringHelper *textoEstado() {
-  if (!lecturaOk) return F("Esperando...    ");
+  if (!lecturaOk) return F("Waiting...      ");
 
   switch (alarmaActual) {
     case SOS:
-      if (nivelTemp == CRITICO) return F("TEMP CRITICA SOS");
-      if (nivelHum  == CRITICO) return F("HUM. CRITICA SOS");
-      return F("SIN LUZ - S.O.S.");
+      if (nivelTemp == CRITICO) return F("TEMP CRIT. - SOS");
+      if (nivelHum  == CRITICO) return F("HUM. CRIT. - SOS");
+      return F("NO LIGHT -S.O.S.");
     case ZUMBIDO:
-      if (nivelTemp == PRECAUCION) return F("PRECAUCION TEMP ");
-      return F("PRECAUCION HUM. ");
+      if (nivelTemp == PRECAUCION) return F("CAUTION: TEMP   ");
+      return F("CAUTION: HUM.   ");
     case SIN_ALARMA:
-      return F("NORMAL - TODO OK");
+      return F("NORMAL - ALL OK ");
   }
   return F("                ");
 }
 
 // ===========================================================================
-// TAREA 6 - Monitor serie
+// TASK 6 - Serial monitor
 // ===========================================================================
 void tareaSerie(unsigned long ahora) {
   if (ahora - tSerie < PERIODO_SERIE) return;
@@ -560,15 +562,15 @@ void tareaSerie(unsigned long ahora) {
 
   Serial.print(F("T: "));   Serial.print(temperatura, 1);
   Serial.print(F(" C | H: ")); Serial.print(humedad, 0);
-  Serial.print(F(" % | Luz: ")); Serial.print(luz);
-  Serial.print(hayLuz ? F(" (claro)") : F(" (OSCURO)"));
-  Serial.print(F(" | Estado: "));
+  Serial.print(F(" % | Light: ")); Serial.print(luz);
+  Serial.print(hayLuz ? F(" (bright)") : F(" (DARK)"));
+  Serial.print(F(" | State: "));
   Serial.println(textoEstado());
 }
 
 // ---------------------------------------------------------------------------
-// Escribe un color en el LED RGB. Si es de anodo comun hay que invertir los
-// valores, porque en esa variante el color se enciende con MENOS voltaje.
+// Writes a color to the RGB LED. If it is common anode the values must be
+// inverted, because in that variant the color lights up with LESS voltage.
 // ---------------------------------------------------------------------------
 void ponerColor(int r, int g, int b) {
   if (!CATODO_COMUN) { r = 255 - r; g = 255 - g; b = 255 - b; }
