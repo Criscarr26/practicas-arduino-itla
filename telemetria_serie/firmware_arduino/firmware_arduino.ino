@@ -1,145 +1,148 @@
 /*
   ============================================================================
-  Telemetria por puerto serie  -  firmware de la placa
+  Serial port telemetry  -  board firmware
   ============================================================================
-  Autor : Cristian Carrera
-  Placa : Elegoo UNO R3 (compatible Arduino UNO)
+  Author : Cristian Carrera
+  Board  : Elegoo UNO R3 (Arduino UNO compatible)
 
-  Se uso asistencia de IA (Claude) para depurar y documentar. El montaje, la
-  calibracion y las pruebas sobre la placa son propios.
+  AI assistance (Claude) was used to debug and document. The wiring, the
+  calibration and the tests on the board are my own.
 
-  La parte 2 es el programa lector, escrito en Python, que esta en la carpeta
-  de al lado: lector_distancia.py
-
-  ============================================================================
-  EL OBJETIVO
-  ============================================================================
-  La idea de partida era esta: "SALIR de
-  Arduino... que desde otro lenguaje leas por el puerto lo que el sensa".
-  Y en vez de empezar de cero, convertir uno de los proyectos ya hechos.
-
-  Asi que aqui NO se monta nada nuevo. Se reutiliza tal cual el montaje de la
-  proyecto del sensor de distancia -con sus dos zumbadores- y lo que se
-  agrega es que la placa, ademas de avisar por sonido, PUBLIQUE cada lectura
-  por el puerto serie para que otro programa la reciba.
-
-  Ni un solo cable cambia de sitio.
+  Part 2 is the reader program, written in Python, in the folder next to
+  this one: lector_distancia.py
 
   ============================================================================
-  POR QUE ESTO TIENE SENTIDO Y NO ES UN CAPRICHO
+  THE GOAL
   ============================================================================
-  Un microcontrolador es buenisimo midiendo el mundo fisico en tiempo real,
-  pero es pesimo guardando historicos y analizando: el UNO tiene 2 KB de RAM.
-  Una computadora es justo al reves.
+  The starting idea was this: "GET OUT of Arduino... read through the port,
+  from another language, what it senses".
+  And instead of starting from scratch, convert one of the projects already done.
 
-  La division natural del trabajo es entonces:
+  So NOTHING new is built here. The wiring of the distance sensor project
+  -with its two buzzers- is reused as is, and what is added is that the
+  board, besides warning with sound, PUBLISHES every reading over the serial
+  port so another program can receive it.
 
-        Arduino  ->  sensa y avisa      (tiempo real, pegado al hardware)
-        Python   ->  recibe, guarda, analiza y grafica
-
-  Y ademas es un caso de PROGRAMACION DISTRIBUIDA: dos programas, en dos
-  maquinas distintas, que no comparten memoria y se coordinan solo por
-  mensajes. Es el tercer escalon del tema:
-
-        Secuencial  -> una instruccion tras otra
-        Concurrente -> varias tareas intercaladas en un nucleo   (el loop)
-        Paralelo    -> varias a la vez en varios nucleos          (aqui no)
-        Distribuido -> en MAQUINAS distintas, por mensajes        (esto)
+  Not a single wire moves.
 
   ============================================================================
-  INVESTIGACION PREVIA 1: COMO SE COMUNICA ARDUINO CON UNA COMPUTADORA
+  WHY THIS MAKES SENSE AND IS NOT A WHIM
   ============================================================================
-  El UNO R3 no tiene WiFi ni Bluetooth. Su via es el PUERTO SERIE, el mismo
-  cable USB con el que se le carga el programa.
+  A microcontroller is great at measuring the physical world in real time,
+  but terrible at keeping history and analyzing: the UNO has 2 KB of RAM.
+  A computer is exactly the opposite.
 
-  Por dentro del cable, el ATmega328P habla UART: manda los bits de uno en
-  uno por un solo hilo. Una computadora moderna no tiene puerto serie fisico,
-  asi que en la placa hay un segundo chip que traduce UART a USB. En el UNO
-  original es un ATmega16U2; en los clones y en muchos Elegoo es un CH340,
-  que suele necesitar su driver aparte.
+  The natural division of labor is then:
 
-  El sistema operativo ve el resultado como un PUERTO COM, y cualquier
-  lenguaje que sepa abrir ese puerto puede leer lo que la placa escriba.
+        Arduino  ->  senses and warns   (real time, close to the hardware)
+        Python   ->  receives, stores, analyzes and plots
 
-  LOS BAUDIOS. Serial.begin(9600) fija la velocidad en 9600 bits por segundo.
-  No hay negociacion automatica: los dos lados TIENEN que usar el mismo
-  numero. Si no coinciden, no llega basura parcial: llega basura entera.
+  It is also a case of DISTRIBUTED PROGRAMMING: two programs, on two
+  different machines, that share no memory and coordinate only through
+  messages. It is the third step of the topic:
+
+        Sequential  -> one instruction after another
+        Concurrent  -> several tasks interleaved on one core     (the loop)
+        Parallel    -> several at once on several cores          (not here)
+        Distributed -> on different MACHINES, through messages   (this)
 
   ============================================================================
-  INVESTIGACION PREVIA 2: POR QUE CSV Y NO TEXTO BONITO
+  PRIOR RESEARCH 1: HOW ARDUINO TALKS TO A COMPUTER
   ============================================================================
-  La placa podria mandar "Distancia: 45.2 cm", que se lee muy bien. El
-  problema es que del otro lado hay un programa, no una persona, y tendria
-  que ponerse a recortar cadenas para sacar el numero.
+  The UNO R3 has no WiFi or Bluetooth. Its channel is the SERIAL PORT, the
+  same USB cable used to upload the program.
 
-  Por eso se manda CSV: los valores separados por comas, uno por linea.
+  Inside the cable, the ATmega328P speaks UART: it sends bits one at a time
+  over a single wire. A modern computer has no physical serial port, so the
+  board has a second chip that translates UART to USB. On the original UNO it
+  is an ATmega16U2; on clones and many Elegoo boards it is a CH340, which
+  usually needs its own driver.
+
+  The operating system sees the result as a COM PORT, and any language that
+  can open that port can read what the board writes.
+
+  BAUD RATE. Serial.begin(9600) sets the speed to 9600 bits per second.
+  There is no automatic negotiation: both sides MUST use the same number.
+  If they do not match, you do not get partial garbage: you get total garbage.
+
+  ============================================================================
+  PRIOR RESEARCH 2: WHY CSV AND NOT PRETTY TEXT
+  ============================================================================
+  The board could send "Distance: 45.2 cm", which reads nicely. The problem
+  is that on the other side there is a program, not a person, and it would
+  have to start cutting strings to get the number out.
+
+  That is why CSV is sent: comma-separated values, one record per line.
 
         LECTURA,MILIS,DISTANCIA_CM,ZONA,ESTADO
         1,2431,45.2,CERCA,DETENIDA
 
-  Es el formato mas simple que Python entiende de una, y ademas se abre tal
-  cual en Excel. La primera linea es la CABECERA: dice como se llama cada
-  columna, para que el lector no dependa del orden.
+  It is the simplest format Python understands right away, and it also opens
+  as is in Excel. The first line is the HEADER: it names each column, so the
+  reader does not depend on the order.
 
-  Cuando no hay eco se manda -1 en la distancia. Se eligio un valor imposible
-  en vez de dejar el campo vacio, porque un campo vacio descoloca las comas.
-
-  ============================================================================
-  INVESTIGACION PREVIA 3: EL AUTO-RESET, QUE SORPRENDE A TODO EL MUNDO
-  ============================================================================
-  Al abrir el puerto desde la computadora, la señal DTR REINICIA la placa.
-  O sea que el Arduino arranca de cero justo cuando Python se conecta.
-
-  Eso tiene dos consecuencias:
-
-    1. El lector tiene que esperar un par de segundos antes de fiarse de lo
-       que llega, o recibira lineas cortadas por la mitad.
-    2. El contador de lecturas siempre empieza en 1 en cada sesion, y millis()
-       tambien empieza en 0. Es lo esperado, no un fallo.
+  When there is no echo, -1 is sent as the distance. An impossible value was
+  chosen instead of leaving the field empty, because an empty field throws
+  the commas off.
 
   ============================================================================
-  INVESTIGACION PREVIA 4: ESTRUCTURAS DE CONTROL
+  PRIOR RESEARCH 3: THE AUTO-RESET, WHICH SURPRISES EVERYONE
   ============================================================================
-    if / else if -> decide por RANGOS. Clasifica la distancia en zonas y decide
-                    si toca enviar por el puerto.
-    switch       -> elige entre VALORES discretos. Actua sobre la zona ya
-                    calculada y la traduce al texto que viaja en el CSV.
-    for          -> repite un numero CONOCIDO de veces: las tres lecturas del
-                    sensor con las que se calcula la mediana.
-    while        -> en el sketch no hay ninguno, a proposito: bloquearia la
-                    placa. Donde si aparece, y es su sitio natural, es en los
-                    dos lectores del otro lado: el bucle que escucha el puerto
-                    es un while en Python y otro en C#. Tiene sentido, porque
-                    alli no se sabe cuantas lineas van a llegar, y esperar no
-                    cuesta nada: esa maquina no tiene un sensor que atender.
+  When the computer opens the port, the DTR signal RESETS the board.
+  In other words, the Arduino starts from zero right when Python connects.
+
+  That has two consequences:
+
+    1. The reader has to wait a couple of seconds before trusting what
+       arrives, or it will get lines cut in half.
+    2. The reading counter always starts at 1 in each session, and millis()
+       also starts at 0. That is expected, not a bug.
 
   ============================================================================
-  INVESTIGACION PREVIA 5: SOPORTA ARDUINO HILOS O TAREAS?
+  PRIOR RESEARCH 4: CONTROL STRUCTURES
   ============================================================================
-  Hilos reales NO. El ATmega328P tiene un solo nucleo y no lleva sistema
-  operativo ni planificador, asi que no hay nada que reparta el tiempo entre
-  hilos.
-
-  Concurrencia SI, y es lo que hace este programa. Hay que separar tres cosas:
-
-    Secuencial  -> una instruccion tras otra, bloqueando
-    Concurrente -> varias tareas PROGRESAN INTERCALADAS   (si, con millis)
-    Paralelo    -> varias tareas se ejecutan A LA VEZ     (no: un solo nucleo)
-
-  Aqui el loop() no hace trabajo: reparte turnos. Cada tarea mira el reloj y,
-  si aun no le toca, devuelve el control enseguida. Asi la medicion, el sonido
-  y el envio por el puerto avanzan como si fueran independientes.
-
-  Y aqui aparece un cuarto escalon:
-
-    Distribuido -> tareas en MAQUINAS distintas, coordinadas por mensajes
-
-  Que es exactamente lo que son la placa y la computadora: dos programas que no
-  comparten memoria y solo se hablan por el puerto serie.
-
+    if / else if -> decides by RANGES. Sorts the distance into zones and
+                    decides whether it is time to send over the port.
+    switch       -> picks among discrete VALUES. Acts on the zone already
+                    computed and turns it into the text that travels in the CSV.
+    for          -> repeats a KNOWN number of times: the three sensor
+                    readings used to compute the median.
+    while        -> there is none in the sketch, on purpose: it would block
+                    the board. Where it does appear, and where it belongs, is
+                    in the two readers on the other side: the loop that
+                    listens to the port is a while in Python and another in
+                    C#. That makes sense, because there nobody knows how many
+                    lines will arrive, and waiting costs nothing: that machine
+                    has no sensor to look after.
 
   ============================================================================
-  MONTAJE - el mismo de sensor_distancia, sin tocar nada
+  PRIOR RESEARCH 5: DOES ARDUINO SUPPORT THREADS OR TASKS?
+  ============================================================================
+  Real threads: NO. The ATmega328P has a single core and no operating system
+  or scheduler, so there is nothing to share time between threads.
+
+  Concurrency: YES, and that is what this program does. Three things must be
+  kept apart:
+
+    Sequential  -> one instruction after another, blocking
+    Concurrent  -> several tasks MAKE PROGRESS INTERLEAVED  (yes, with millis)
+    Parallel    -> several tasks run AT THE SAME TIME       (no: a single core)
+
+  Here loop() does no work: it hands out turns. Each task checks the clock
+  and, if it is not its turn yet, returns control right away. That way the
+  measuring, the sound and the sending over the port move forward as if they
+  were independent.
+
+  And here a fourth step shows up:
+
+    Distributed -> tasks on different MACHINES, coordinated by messages
+
+  Which is exactly what the board and the computer are: two programs that
+  share no memory and only talk over the serial port.
+
+
+  ============================================================================
+  WIRING - the same as sensor_distancia, nothing changed
   ============================================================================
      HC-SR04                 Arduino
        VCC ---------------->   5V
@@ -147,49 +150,49 @@
        TRIG --------------->   pin 3
        ECHO --------------->   pin 2
 
-     Zumbador de RITMO       Arduino
-       + (larga) ---------->   pin 9
-       - (corta) ---------->   GND
+     RHYTHM buzzer           Arduino
+       + (long) ----------->   pin 9
+       - (short) ---------->   GND
 
-     Zumbador FIJO           Arduino
-       + (larga) ---------->   pin 8
-       - (corta) ---------->   GND
+     STEADY buzzer           Arduino
+       + (long) ----------->   pin 8
+       - (short) ---------->   GND
 
-  Y el cable USB, que ademas de alimentar la placa es por donde viajan los
-  datos hasta Python.
+  And the USB cable, which besides powering the board is how the data
+  travels to Python.
   ============================================================================
 */
 
 // ---------------------------------------------------------------------------
-// Mapa de pines - identico al de sensor_distancia
+// Pin map - identical to sensor_distancia
 // ---------------------------------------------------------------------------
 const int PIN_ECHO = 2;
 const int PIN_TRIG = 3;
 
-const int PIN_ZUMBADOR_RITMO = 9;   // pita mas rapido cuanto mas cerca
-const int PIN_ZUMBADOR_FIJO  = 8;   // tono continuo cuando hay que PARAR
+const int PIN_ZUMBADOR_RITMO = 9;   // beeps faster the closer it gets
+const int PIN_ZUMBADOR_FIJO  = 8;   // steady tone when it is time to STOP
 
-const int PIN_LED = 13;             // LED de la placa, con su resistencia
+const int PIN_LED = 13;             // on-board LED, with its resistor
 
 // ---------------------------------------------------------------------------
-// Tipo de cada zumbador (ver sensor_distancia).
-// En el UNO tone() solo suena en un pin a la vez: los dos no pueden ser
-// pasivos.
+// Type of each buzzer (see sensor_distancia).
+// On the UNO, tone() only sounds on one pin at a time: the two cannot both
+// be passive.
 // ---------------------------------------------------------------------------
 const bool RITMO_ES_PASIVO = false;
 const bool FIJO_ES_PASIVO  = true;
 
-// Poner en false para capturar datos en silencio, si el pitido molesta al
-// grabar el video. La medicion y el envio siguen igual.
+// Set to false to capture data silently, if the beeping gets in the way
+// when recording the video. Measuring and sending stay the same.
 const bool SONIDO_ACTIVO = true;
 
 // ---------------------------------------------------------------------------
-// Umbrales, derivados del alcance del sensor
+// Thresholds, derived from the sensor's range
 // ---------------------------------------------------------------------------
-const float DISTANCIA_MAXIMA = 400.0;                  // cm, hoja de datos
+const float DISTANCIA_MAXIMA = 400.0;                  // cm, datasheet
 const float UMBRAL_LEJOS  = DISTANCIA_MAXIMA * 0.50;   // 200 cm
 const float UMBRAL_MEDIO  = DISTANCIA_MAXIMA * 0.26;   // 104 cm
-const float UMBRAL_MINIMO = 2.0;                       // el sensor no baja de 2
+const float UMBRAL_MINIMO = 2.0;                       // the sensor does not go below 2
 
 const float DISTANCIA_CONTINUO =  10.0;
 const float DISTANCIA_AVISO    = 100.0;
@@ -199,10 +202,10 @@ const unsigned long INTERVALO_MAX = 800;
 const unsigned long TIEMPO_LIMITE_ECO = 25000UL;
 
 // ---------------------------------------------------------------------------
-// Ritmos. Ningun delay() dentro del loop.
+// Rhythms. No delay() inside the loop.
 // ---------------------------------------------------------------------------
-const unsigned long PERIODO_MEDICION = 60;    // el HC-SR04 necesita >= 50 ms
-const unsigned long PERIODO_ENVIO    = 200;   // 5 lineas por segundo
+const unsigned long PERIODO_MEDICION = 60;    // the HC-SR04 needs >= 50 ms
+const unsigned long PERIODO_ENVIO    = 200;   // 5 lines per second
 
 const int TONO_PITIDO = 1000;
 const int TONO_PARADA = 1800;
@@ -235,8 +238,8 @@ void setup() {
 
   digitalWrite(PIN_TRIG, LOW);
 
-  // La CABECERA va primero y una sola vez. Python la usa para saber como se
-  // llama cada columna, en vez de fiarse del orden.
+  // The HEADER goes first and only once. Python uses it to learn the name of
+  // each column, instead of relying on the order.
   Serial.println(F("LECTURA,MILIS,DISTANCIA_CM,ZONA,ESTADO"));
 }
 
@@ -250,7 +253,7 @@ void loop() {
 }
 
 // ===========================================================================
-// TAREA 1 - Medir y clasificar
+// TASK 1 - Measure and classify
 // ===========================================================================
 void tareaMedirDistancia(unsigned long ahora) {
   if (ahora - tMedicion < PERIODO_MEDICION) return;
@@ -274,12 +277,12 @@ float medirDistanciaCruda() {
   unsigned long duracion = pulseIn(PIN_ECHO, HIGH, TIEMPO_LIMITE_ECO);
   if (duracion == 0) return -1.0;
 
-  return (duracion / 29.1) / 2.0;      // el /2 es por la ida y la vuelta
+  return (duracion / 29.1) / 2.0;      // the /2 is for the round trip
 }
 
 // ---------------------------------------------------------------------------
-// Mediana de tres, no promedio: una lectura disparatada del sensor arruinaria
-// el promedio, pero al ordenar tres valores el raro se queda en un borde.
+// Median of three, not the average: one wild sensor reading would ruin the
+// average, but when three values are sorted the odd one ends up at an edge.
 // ---------------------------------------------------------------------------
 float medirDistanciaFiltrada() {
   float m[3];
@@ -313,15 +316,15 @@ unsigned long intervaloPorDistancia(float d) {
 }
 
 // ===========================================================================
-// TAREA 2 - Los dos zumbadores y el LED (igual que en sensor_distancia)
+// TASK 2 - The two buzzers and the LED (same as in sensor_distancia)
 // ===========================================================================
 void tareaSonido(unsigned long ahora) {
   if (!SONIDO_ACTIVO) return;
 
-  // Zumbador FIJO: la orden de parar. No pulsa nunca.
+  // STEADY buzzer: the order to stop. It never pulses.
   if (enMarcha || zonaActual == FUERA_DE_RANGO) callarFijo(); else sonarFijo();
 
-  // Zumbador de RITMO: a que distancia estamos.
+  // RHYTHM buzzer: how far away we are.
   if (zonaActual == FUERA_DE_RANGO) {
     digitalWrite(PIN_LED, LOW);
     callarRitmo();
@@ -329,7 +332,7 @@ void tareaSonido(unsigned long ahora) {
     return;
   }
 
-  if (intervaloActual == 0) {          // tan cerca que ya no se interrumpe
+  if (intervaloActual == 0) {          // so close it no longer pauses
     digitalWrite(PIN_LED, HIGH);
     sonarRitmo();
     sonando = true;
@@ -357,10 +360,10 @@ void sonarFijo()   { sonarEn(PIN_ZUMBADOR_FIJO, FIJO_ES_PASIVO, TONO_PARADA); }
 void callarFijo()  { callarEn(PIN_ZUMBADOR_FIJO, FIJO_ES_PASIVO); }
 
 // ===========================================================================
-// TAREA 3 - Publicar la lectura por el puerto serie
+// TASK 3 - Publish the reading over the serial port
 //
-// Esta es la tarea que da sentido a la practica: es la que hace que los datos
-// salgan de la placa y esten disponibles para otro lenguaje.
+// This is the task that gives the exercise its point: it is what makes the data
+// leave the board and become available to another language.
 // ===========================================================================
 void tareaEnviar(unsigned long ahora) {
   if (ahora - tEnvio < PERIODO_ENVIO) return;
@@ -370,12 +373,12 @@ void tareaEnviar(unsigned long ahora) {
 
   Serial.print(numeroLectura);   Serial.print(',');
   Serial.print(ahora);           Serial.print(',');
-  Serial.print(distancia, 1);    Serial.print(',');   // -1.0 si no hubo eco
+  Serial.print(distancia, 1);    Serial.print(',');   // -1.0 if there was no echo
   Serial.print(nombreZona(zonaActual));  Serial.print(',');
   Serial.println(enMarcha ? F("EN_MARCHA") : F("DETENIDA"));
 }
 
-// Sin espacios ni acentos: son valores de un CSV, no texto para leer.
+// No spaces or accents: these are CSV values, not text for reading.
 const __FlashStringHelper *nombreZona(Zona z) {
   switch (z) {
     case ZONA_LEJANA:  return F("LEJOS");

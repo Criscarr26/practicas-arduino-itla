@@ -1,105 +1,106 @@
 /*
   ============================================================================
-  S.O.S. en codigo Morse, con luz y sonido
+  S.O.S. in Morse code, with light and sound
   ============================================================================
-  Autor : Cristian Carrera
-  Placa : Elegoo UNO R3 (compatible Arduino UNO)
+  Author : Cristian Carrera
+  Board  : Elegoo UNO R3 (Arduino UNO compatible)
 
-  Se uso asistencia de IA (Claude) para depurar y documentar. El montaje, la
-  calibracion y las pruebas sobre la placa son propios.
-
-  ============================================================================
-  INVESTIGACION PREVIA
-  ============================================================================
-
-  1) SENTENCIA PARA ENCENDER Y APAGAR UN LED
-  ------------------------------------------
-     pinMode(pin, OUTPUT);      // en setup(): el pin pasa a ser salida
-     digitalWrite(pin, HIGH);   // ENCIENDE (5 V)
-     digitalWrite(pin, LOW);    // APAGA    (0 V)
-
-  Sin el pinMode() el pin queda como entrada y el LED apenas brilla, porque
-  una entrada solo entrega microamperios. Y el LED siempre lleva resistencia
-  en serie (220 ohmios aqui); sin ella se quema el LED o el pin.
-
-  2) SENTENCIA PARA EMITIR UN TONO CON DURACION Y SILENCIARLO
-  -----------------------------------------------------------
-     tone(pin, frecuencia);              // suena hasta que algo lo pare
-     tone(pin, frecuencia, duracion);    // suena "duracion" milisegundos
-     noTone(pin);                        // silencia
-
-  tone() genera una onda cuadrada: enciende y apaga el pin a la frecuencia
-  pedida. Necesita un ZUMBADOR PASIVO (el activo trae oscilador propio e
-  ignora la frecuencia). Importante: tone() con duracion NO bloquea, devuelve
-  el control enseguida y el tono sigue por debajo con un temporizador.
+  AI assistance (Claude) was used to debug and document. The wiring, the
+  calibration and the tests on the board are my own.
 
   ============================================================================
-  EL CODIGO MORSE Y POR QUE EL S.O.S. ES ASI
+  PRIOR RESEARCH
   ============================================================================
-  El S.O.S. no son las iniciales de ninguna frase. Se eligio en 1906
-  precisamente porque su patron en Morse es el mas simple e inconfundible:
 
-        S = tres puntos    . . .
-        O = tres rayas     _ _ _
-        S = tres puntos    . . .
+  1) STATEMENT TO TURN AN LED ON AND OFF
+  --------------------------------------
+     pinMode(pin, OUTPUT);      // in setup(): the pin becomes an output
+     digitalWrite(pin, HIGH);   // ON  (5 V)
+     digitalWrite(pin, LOW);    // OFF (0 V)
 
-  El estandar internacional fija las proporciones respecto a la unidad basica,
-  que es la duracion de un punto:
+  Without pinMode() the pin stays an input and the LED barely glows, because
+  an input only supplies microamps. And the LED always has a series resistor
+  (220 ohms here); without it the LED or the pin burns out.
 
-        punto ................... 1 unidad
-        raya .................... 3 unidades
-        espacio entre simbolos .. 1 unidad
-        espacio entre letras .... 3 unidades
-        espacio entre palabras .. 7 unidades
+  2) STATEMENT TO PLAY A TONE WITH A DURATION AND SILENCE IT
+  ----------------------------------------------------------
+     tone(pin, frecuencia);              // sounds until something stops it
+     tone(pin, frecuencia, duracion);    // sounds for "duracion" milliseconds
+     noTone(pin);                        // silences it
 
-  En este programa la unidad son 200 ms, asi que el mensaje completo dura
-  algo mas de 6 segundos y se repite. Cambiando UNIDAD se acelera o se
-  ralentiza todo el mensaje sin tocar nada mas: esa es la ventaja de expresar
-  los tiempos en proporciones y no en numeros sueltos.
+  tone() generates a square wave: it switches the pin on and off at the
+  requested frequency. It needs a PASSIVE BUZZER (an active one has its own
+  oscillator and ignores the frequency). Important: tone() with a duration
+  does NOT block; it returns control right away and the tone keeps going in
+  the background on a timer.
 
   ============================================================================
-  MONTAJE
+  MORSE CODE AND WHY S.O.S. LOOKS LIKE THIS
   ============================================================================
-     Pin 8  ---- (+) Zumbador PASIVO (-) ---- GND
-     Pin 13 ---- (+) LED (-) ---- Resistencia 220 ohm ---- GND
+  S.O.S. is not the initials of any phrase. It was chosen in 1906 precisely
+  because its Morse pattern is the simplest and most unmistakable:
 
-  El pin 13 del UNO ya trae un LED en la placa, asi que la señal se ve aunque
-  no se conecte el LED externo.
+        S = three dots     . . .
+        O = three dashes   _ _ _
+        S = three dots     . . .
+
+  The international standard sets the proportions relative to the basic
+  unit, which is the length of a dot:
+
+        dot ..................... 1 unit
+        dash .................... 3 units
+        gap between symbols ..... 1 unit
+        gap between letters ..... 3 units
+        gap between words ....... 7 units
+
+  In this program the unit is 200 ms, so the full message lasts a little over
+  6 seconds and repeats. Changing UNIDAD speeds up or slows down the whole
+  message without touching anything else: that is the advantage of writing
+  the times as proportions instead of loose numbers.
+
+  ============================================================================
+  WIRING
+  ============================================================================
+     Pin 8  ---- (+) PASSIVE buzzer (-) ---- GND
+     Pin 13 ---- (+) LED (-) ---- 220 ohm resistor ---- GND
+
+  Pin 13 on the UNO already has an LED on the board, so the signal shows even
+  without the external LED connected.
   ============================================================================
 */
 
 // ---------------------------------------------------------------------------
-// Mapa de pines
+// Pin map
 // ---------------------------------------------------------------------------
 const int PIN_ZUMBADOR = 8;
 const int PIN_LED      = 13;
 
 // ---------------------------------------------------------------------------
-// Parametros de la señal.
-// Toda la temporizacion se deriva de UNIDAD, siguiendo el estandar Morse.
-// emitirSimbolo() ya deja 1 unidad de silencio, y por eso se resta aqui.
+// Signal parameters.
+// All timing is derived from UNIDAD, following the Morse standard.
+// emitirSimbolo() already leaves 1 unit of silence, which is why it is subtracted here.
 // ---------------------------------------------------------------------------
-const int UNIDAD = 200;                  // duracion de un punto, en ms
+const int UNIDAD = 200;                  // length of a dot, in ms
 
-const int PUNTO           = UNIDAD;      // 1 unidad
-const int RAYA            = UNIDAD * 3;  // 3 unidades
-const int PAUSA_SIMBOLO   = UNIDAD;      // entre puntos y rayas de una letra
-const int PAUSA_LETRA     = UNIDAD * 3 - PAUSA_SIMBOLO;  // entre letras: 3 en total
-const int PAUSA_MENSAJE   = UNIDAD * 7 - PAUSA_SIMBOLO;  // antes de repetir: 7 en total
+const int PUNTO           = UNIDAD;      // 1 unit
+const int RAYA            = UNIDAD * 3;  // 3 units
+const int PAUSA_SIMBOLO   = UNIDAD;      // between the dots and dashes of a letter
+const int PAUSA_LETRA     = UNIDAD * 3 - PAUSA_SIMBOLO;  // between letters: 3 in total
+const int PAUSA_MENSAJE   = UNIDAD * 7 - PAUSA_SIMBOLO;  // before repeating: 7 in total
 
-const int FRECUENCIA = 1000;             // 1000 Hz, el pitido clasico de radio
+const int FRECUENCIA = 1000;             // 1000 Hz, the classic radio beep
 
 // ---------------------------------------------------------------------------
 void setup() {
   Serial.begin(9600);
 
-  // Sentencia investigada en el punto 1: declarar los pines como salida.
+  // Statement researched in point 1: declare the pins as outputs.
   pinMode(PIN_LED,      OUTPUT);
   pinMode(PIN_ZUMBADOR, OUTPUT);
 
-  Serial.println(F("== S.O.S. en codigo Morse =="));
+  Serial.println(F("== S.O.S. in Morse code =="));
   Serial.println(F("Cristian Carrera"));
-  Serial.print(F("Unidad basica: "));
+  Serial.print(F("Basic unit: "));
   Serial.print(UNIDAD);
   Serial.println(F(" ms"));
   Serial.println();
@@ -107,7 +108,7 @@ void setup() {
 
 // ---------------------------------------------------------------------------
 void loop() {
-  Serial.println(F("--- Enviando S.O.S. ---"));
+  Serial.println(F("--- Sending S.O.S. ---"));
 
   emitirLetraS();
   delay(PAUSA_LETRA);
@@ -117,14 +118,14 @@ void loop() {
 
   emitirLetraS();
 
-  Serial.println(F("Mensaje completo. Esperando para repetir."));
+  Serial.println(F("Message complete. Waiting to repeat."));
   Serial.println();
   delay(PAUSA_MENSAJE);
 }
 
 // ---------------------------------------------------------------------------
-// Letra S: tres puntos.
-// Se usa un bucle for porque se sabe de antemano cuantas repeticiones son.
+// Letter S: three dots.
+// A for loop is used because the number of repetitions is known in advance.
 // ---------------------------------------------------------------------------
 void emitirLetraS() {
   Serial.println(F("  S  ( . . . )"));
@@ -134,7 +135,7 @@ void emitirLetraS() {
 }
 
 // ---------------------------------------------------------------------------
-// Letra O: tres rayas.
+// Letter O: three dashes.
 // ---------------------------------------------------------------------------
 void emitirLetraO() {
   Serial.println(F("  O  ( _ _ _ )"));
@@ -144,25 +145,25 @@ void emitirLetraO() {
 }
 
 // ---------------------------------------------------------------------------
-// Emite UN simbolo: enciende luz y sonido a la vez durante el tiempo pedido,
-// los apaga, y deja la pausa que corresponde entre simbolos.
+// Emits ONE symbol: turns light and sound on together for the requested time,
+// turns them off, and leaves the right pause between symbols.
 //
-// Todo el programa se reduce a esta funcion: las dos sentencias investigadas,
-// sincronizadas. Al recibir la duracion como parametro, la misma funcion
-// sirve para el punto y para la raya; lo unico que cambia es el numero.
+// The whole program comes down to this function: the two statements researched,
+// in sync. Since it receives the duration as a parameter, the same function
+// works for the dot and the dash; the only thing that changes is the number.
 // ---------------------------------------------------------------------------
 void emitirSimbolo(int duracion) {
-  // --- Encender: luz y sonido juntos -------------------------------------
-  digitalWrite(PIN_LED, HIGH);              // sentencia del punto 1
-  tone(PIN_ZUMBADOR, FRECUENCIA, duracion); // sentencia del punto 2
+  // --- On: light and sound together ---------------------------------------
+  digitalWrite(PIN_LED, HIGH);              // statement from point 1
+  tone(PIN_ZUMBADOR, FRECUENCIA, duracion); // statement from point 2
 
-  // tone() no bloquea, asi que hay que esperar aqui a que termine el simbolo.
+  // tone() does not block, so we have to wait here for the symbol to finish.
   delay(duracion);
 
-  // --- Apagar -------------------------------------------------------------
+  // --- Off ----------------------------------------------------------------
   digitalWrite(PIN_LED, LOW);
-  noTone(PIN_ZUMBADOR);                     // silenciar, del punto 2
+  noTone(PIN_ZUMBADOR);                     // silence, from point 2
 
-  // --- Separacion antes del siguiente simbolo -----------------------------
+  // --- Gap before the next symbol ----------------------------------------
   delay(PAUSA_SIMBOLO);
 }
