@@ -1,32 +1,32 @@
 /*
   ============================================================================
-  Detector de oscuridad que emite S.O.S.
+  Darkness detector that sends S.O.S.
   ============================================================================
-  Autor : Cristian Carrera
-  Placa : Elegoo UNO R3 (compatible Arduino UNO)
+  Author : Cristian Carrera
+  Board  : Elegoo UNO R3 (Arduino UNO compatible)
 
-  Se uso asistencia de IA (Claude) para depurar y documentar. El montaje, la
-  calibracion y las pruebas sobre la placa son propios.
-
-  ============================================================================
-  EL OBJETIVO, TEXTUAL
-  ============================================================================
-  "Medidor de ausencia o no de luz: Solo emitir el sonido del S.O.S. cuando no
-   exista luz en el entorno o ambiente en donde se pruebe o ejecute la
-   funcionalidad de dicho detector."
-
-  Eso es todo: una magnitud que se mide, una condicion que se evalua, y un
-  S.O.S. que suena mientras esa condicion se cumpla.
-
-  El planteamiento original ofrecia cuatro variantes -A temperatura, B humedad, C luz, y D
-  cualquiera de esas mas un display- y pide realizar UNA. Se eligio la C.
+  AI assistance (Claude) was used to debug and document. The wiring, the
+  calibration and the tests on the board are my own.
 
   ============================================================================
-  CODIGO DE PARTIDA (tutorial "night light" tal cual se dio, sin modificar)
+  THE GOAL, AS WRITTEN (translated from the original Spanish assignment)
   ============================================================================
-  Este es el sketch base del que se partio. A partir de aqui se hicieron las
-  cuatro investigaciones que siguen, hasta llegar a la version final que
-  esta mas abajo en este mismo archivo.
+  "Light presence/absence meter: only play the S.O.S. sound when there is no
+   light in the surroundings or environment where the detector is tested or
+   run."
+
+  That is all: one quantity that is measured, one condition that is checked,
+  and an S.O.S. that sounds while that condition holds.
+
+  The original brief offered four variants -A temperature, B humidity, C light,
+  and D any of those plus a display- and asks for ONE. C was chosen.
+
+  ============================================================================
+  STARTING CODE ("night light" tutorial exactly as given, unmodified)
+  ============================================================================
+  This is the base sketch it started from. From here, the four research
+  topics below were worked through, leading to the final version further
+  down in this same file.
 
   // arduino tutorials:
   // https://www.sciencebuddies.org/science-fair-projects/references/how-to-use-an-arduino
@@ -56,245 +56,247 @@
   // }
 
   ============================================================================
-  INVESTIGACION PREVIA 1: COMO SE MIDE LA LUZ CON UNA LDR
+  PRIOR RESEARCH 1: HOW LIGHT IS MEASURED WITH AN LDR
   ============================================================================
-  Una LDR (fotorresistencia) es una resistencia que CAMBIA de valor segun la
-  luz que le llega:
+  An LDR (photoresistor) is a resistor whose value CHANGES with the light
+  that reaches it:
 
-        a oscuras ....... cientos de miles de ohmios, hasta megaohmios
-        con luz ......... unos cientos de ohmios
+        in the dark ..... hundreds of thousands of ohms, up to megaohms
+        in light ........ a few hundred ohms
 
-  El problema es que Arduino no sabe medir resistencia. Sus entradas
-  analogicas solo miden VOLTAJE, de 0 a 5 V, y lo convierten a un numero de
-  0 a 1023.
+  The problem is that Arduino cannot measure resistance. Its analog inputs
+  only measure VOLTAGE, from 0 to 5 V, and turn it into a number from 0 to
+  1023.
 
-  Se resuelve con un DIVISOR DE TENSION: se pone la LDR en serie con una
-  resistencia fija de 10k y se lee el punto intermedio.
+  It is solved with a VOLTAGE DIVIDER: the LDR goes in series with a fixed
+  10k resistor and the midpoint is read.
 
         5V ---- LDR ----+---- 10k ---- GND
                         |
                         A0
 
-  Al cambiar la LDR cambia el reparto del voltaje entre las dos, y ese punto
-  medio sube o baja. Con este orden:
+  When the LDR changes, the voltage split between the two changes, and that
+  midpoint rises or falls. With this order:
 
-        hay luz  -> la LDR baja de valor -> A0 sube  -> numero ALTO
-        oscuro   -> la LDR sube de valor -> A0 baja  -> numero BAJO
+        light  -> the LDR value drops -> A0 rises -> HIGH number
+        dark   -> the LDR value rises -> A0 drops -> LOW number
 
-  Si al montarlo sale al reves -tapar la LDR sube el numero- no hay que
-  recablear: se cambia OSCURO_ES_VALOR_BAJO aqui abajo y listo.
-
-  ============================================================================
-  INVESTIGACION PREVIA 2: POR QUE DOS UMBRALES Y NO UNO
-  ============================================================================
-  Lo natural seria un solo numero: por debajo de 300, oscuro.
-
-  El problema es lo que pasa JUSTO en ese punto. La lectura nunca es estable
-  del todo, y con una sola frontera el detector se pone a entrar y salir de la
-  alarma varias veces por segundo. El S.O.S. arrancaria y se cortaria sin
-  parar. Eso se llama rebote o parpadeo de estado.
-
-  La solucion se llama HISTERESIS: se usan DOS umbrales separados.
-
-        entra en alarma cuando baja de 280
-        sale de la alarma cuando sube de 380
-
-  Entre 280 y 380 no pasa nada: se mantiene el estado en el que estuviera. Asi
-  hace falta un cambio de luz de verdad para que conmute, y no el ruido de la
-  lectura. Es el mismo principio del termostato de una nevera.
+  If it comes out the other way round when built -covering the LDR raises
+  the number- there is no need to rewire: change OSCURO_ES_VALOR_BAJO below
+  and that is it.
 
   ============================================================================
-  LOS UMBRALES HAY QUE CALIBRARLOS, NO COPIARLOS
+  PRIOR RESEARCH 2: WHY TWO THRESHOLDS AND NOT ONE
   ============================================================================
-  Los numeros que salen de la LDR dependen de tres cosas: el modelo concreto de
-  fotorresistencia, el valor de la resistencia fija, y la luz que haya en el
-  sitio donde se prueba. Un tutorial cualquiera pone 500 porque es lo que le
-  salia a el en su cuarto; no tiene por que servir aqui.
+  The natural choice would be a single number: below 300, dark.
 
-  Por eso el programa muestra en el monitor serie el valor MINIMO y el MAXIMO
-  que ha visto desde que arranco. Calibrarlo son treinta segundos:
+  The problem is what happens RIGHT at that point. The reading is never fully
+  stable, and with a single boundary the detector starts entering and leaving
+  the alarm several times per second. The S.O.S. would start and cut off
+  nonstop. That is called state bouncing or chattering.
 
-     1. Subir el sketch y abrir el monitor serie a 9600.
-     2. Dejar el ambiente con la luz normal unos segundos: ese es el maximo.
-     3. Tapar la LDR con el dedo: ese es el minimo.
-     4. Poner los dos umbrales entre esos dos valores, separados entre si.
-        Con min=90 y max=700, por ejemplo, van bien 280 y 380.
+  The fix is called HYSTERESIS: TWO separate thresholds are used.
 
-  Si al tapar la LDR el numero SUBE en vez de bajar, no hay que recablear: se
-  cambia OSCURO_ES_VALOR_BAJO a false.
+        enters the alarm when it drops below 280
+        leaves the alarm when it rises above 380
 
-  ============================================================================
-  INVESTIGACION PREVIA 3: EL CODIGO MORSE DEL S.O.S.
-  ============================================================================
-  El S.O.S. no son las iniciales de ninguna frase. Se eligio en 1906 porque su
-  patron es el mas simple e inconfundible:
-
-        S = tres puntos    . . .
-        O = tres rayas     _ _ _
-        S = tres puntos    . . .
-
-  El estandar fija todas las duraciones como multiplos de la unidad basica,
-  que es lo que dura un punto:
-
-        punto ................... 1 unidad
-        raya .................... 3 unidades
-        espacio entre simbolos .. 1 unidad
-        espacio entre letras .... 3 unidades
-        espacio entre palabras .. 7 unidades
-
-  Por eso el patron se guarda como una lista de duraciones en unidades, no en
-  milisegundos: cambiando UNIDAD se acelera o se ralentiza el mensaje entero
-  sin tocar nada mas.
+  Between 280 and 380 nothing happens: it keeps whatever state it was in.
+  That way a real change in light is needed to switch, not the noise in the
+  reading. It is the same principle as a fridge thermostat.
 
   ============================================================================
-  INVESTIGACION PREVIA 4: SOPORTA ARDUINO HILOS O TAREAS?
+  THE THRESHOLDS HAVE TO BE CALIBRATED, NOT COPIED
   ============================================================================
-  El ATmega328P del UNO tiene UN nucleo y ningun sistema operativo: hilos
-  reales NO hay. Pero si hay CONCURRENCIA, que no es lo mismo que paralelismo.
+  The numbers that come out of the LDR depend on three things: the specific
+  photoresistor model, the value of the fixed resistor, and the light in the
+  place where it is tested. Any given tutorial uses 500 because that is what
+  its author got in their room; there is no reason it should work here.
 
-     Secuencial  -> una instruccion tras otra, bloqueando
-     Concurrente -> varias tareas PROGRESAN INTERCALADAS      (si, con millis)
-     Paralelo    -> varias tareas se ejecutan A LA VEZ        (no: 1 nucleo)
-     Distribuido -> tareas en MAQUINAS distintas, por mensajes (si, con red)
+  That is why the program shows on the serial monitor the MINIMUM and MAXIMUM
+  values it has seen since it started. Calibrating it takes thirty seconds:
 
-  Aqui hace falta de verdad: mientras suena el S.O.S. hay que seguir midiendo
-  la luz, porque si se enciende la lampara la alarma tiene que callarse en el
-  acto. Con delay() eso es imposible: el ciclo del S.O.S. dura 5,1 segundos y
-  durante todos ellos el micro estaria bloqueado, sordo y ciego.
+     1. Upload the sketch and open the serial monitor at 9600.
+     2. Leave the room at normal light for a few seconds: that is the maximum.
+     3. Cover the LDR with a finger: that is the minimum.
+     4. Put the two thresholds between those two values, apart from each
+        other. With min=90 and max=700, for example, 280 and 380 work well.
 
-  Por eso en este programa NO HAY UN SOLO delay(). El S.O.S. esta escrito como
-  MAQUINA DE ESTADOS: en cada vuelta mira el reloj, y si al simbolo actual ya
-  se le acabo el tiempo, pasa al siguiente. Entre simbolo y simbolo el
-  programa queda libre para hacer lo demas.
-
-  ============================================================================
-  INVESTIGACION PREVIA 5: ESTRUCTURAS DE CONTROL
-  ============================================================================
-    if / else if -> decide por RANGOS. Aqui compara la luz medida contra los
-                    dos umbrales de la histeresis, y decide si a cada simbolo
-                    del Morse le toca sonar o callar.
-    switch       -> elige entre VALORES discretos. Aqui NO se usa, y conviene
-                    decir por que: solo hay dos estados posibles -hay luz o no
-                    la hay- y para dos casos un if se lee mejor que un switch.
-                    En la version de simulador, que maneja varios estados de
-                    temperatura y humedad, si esta justificado y si se usa.
-    for          -> repite un numero CONOCIDO de veces. Aqui tampoco se usa, y
-                    tambien es una decision: recorrer el patron del S.O.S. con
-                    un for obligaria a esperar dentro del bucle, y entonces el
-                    programa dejaria de medir la luz mientras suena la alarma.
-                    En su lugar el patron se recorre con un indice (pasoMorse)
-                    que avanza una posicion por vuelta del loop, sin bloquear.
-    while        -> repite MIENTRAS se cumpla algo. No se usa por la misma
-                    razon que el for. El unico while del programa es el que
-                    Arduino tiene por dentro, que llama a loop() sin parar.
-
-  La conclusion es la interesante: en un programa que no puede bloquearse, los
-  bucles clasicos se sustituyen por una maquina de estados que avanza un paso
-  en cada vuelta. Es el mismo trabajo, repartido en el tiempo.
-
+  If covering the LDR makes the number GO UP instead of down, there is no
+  need to rewire: set OSCURO_ES_VALOR_BAJO to false.
 
   ============================================================================
-  MONTAJE
+  PRIOR RESEARCH 3: THE MORSE CODE FOR S.O.S.
   ============================================================================
-     LDR (fotorresistencia)          Arduino
-       una pata  ----------------->   5V
-       otra pata ----------------->   A0   y ademas
+  S.O.S. is not the initials of any phrase. It was chosen in 1906 because its
+  pattern is the simplest and most unmistakable:
+
+        S = three dots     . . .
+        O = three dashes   _ _ _
+        S = three dots     . . .
+
+  The standard sets every duration as a multiple of the basic unit, which is
+  the length of a dot:
+
+        dot ..................... 1 unit
+        dash .................... 3 units
+        gap between symbols ..... 1 unit
+        gap between letters ..... 3 units
+        gap between words ....... 7 units
+
+  That is why the pattern is stored as a list of durations in units, not in
+  milliseconds: changing UNIDAD speeds up or slows down the whole message
+  without touching anything else.
+
+  ============================================================================
+  PRIOR RESEARCH 4: DOES ARDUINO SUPPORT THREADS OR TASKS?
+  ============================================================================
+  The UNO's ATmega328P has ONE core and no operating system: there are NO
+  real threads. But there IS CONCURRENCY, which is not the same as parallelism.
+
+     Sequential  -> one instruction after another, blocking
+     Concurrent  -> several tasks MAKE PROGRESS INTERLEAVED    (yes, with millis)
+     Parallel    -> several tasks run AT THE SAME TIME         (no: 1 core)
+     Distributed -> tasks on different MACHINES, via messages  (yes, with a network)
+
+  Here it is truly needed: while the S.O.S. sounds, the light must keep being
+  measured, because if the lamp is turned on the alarm has to go quiet right
+  away. With delay() that is impossible: the S.O.S. cycle lasts 5.1 seconds
+  and for all of them the micro would be blocked, deaf and blind.
+
+  That is why there is NOT A SINGLE delay() in this program. The S.O.S. is
+  written as a STATE MACHINE: on each pass it checks the clock, and if the
+  current symbol's time is up, it moves to the next one. Between symbols the
+  program is free to do everything else.
+
+  ============================================================================
+  PRIOR RESEARCH 5: CONTROL STRUCTURES
+  ============================================================================
+    if / else if -> decides by RANGES. Here it compares the measured light
+                    against the two hysteresis thresholds, and decides whether
+                    each Morse symbol should sound or stay silent.
+    switch       -> picks among discrete VALUES. It is NOT used here, and it
+                    is worth saying why: there are only two possible states
+                    -there is light or there is not- and for two cases an if
+                    reads better than a switch. In the simulator version,
+                    which handles several temperature and humidity states, it
+                    is justified and it is used.
+    for          -> repeats a KNOWN number of times. Not used here either, and
+                    that is also a decision: walking the S.O.S. pattern with a
+                    for would force waiting inside the loop, and then the
+                    program would stop measuring light while the alarm sounds.
+                    Instead, the pattern is walked with an index (pasoMorse)
+                    that moves one position per pass of loop(), without blocking.
+    while        -> repeats WHILE something holds. Not used, for the same
+                    reason as for. The only while in the program is the one
+                    inside Arduino itself, which calls loop() nonstop.
+
+  The conclusion is the interesting part: in a program that cannot block,
+  the classic loops are replaced by a state machine that advances one step
+  on each pass. It is the same work, spread out over time.
+
+
+  ============================================================================
+  WIRING
+  ============================================================================
+     LDR (photoresistor)             Arduino
+       one leg  ------------------>   5V
+       other leg ----------------->   A0   and also
                                       A0 ---- 10k ---- GND
 
-     La LDR no tiene polaridad: da igual cual pata va a cada lado.
+     The LDR has no polarity: it does not matter which leg goes where.
 
-     Zumbador                        Arduino
-       + (pata larga) ------------>   pin 9
-       - (pata corta) ------------>   GND
+     Buzzer                          Arduino
+       + (long leg) -------------->   pin 9
+       - (short leg) ------------->   GND
 
-  El LED del pin 13 ya viene soldado en la placa, con su resistencia. No hay
-  que conectar nada para usarlo.
+  The LED on pin 13 already comes soldered on the board, with its resistor.
+  Nothing needs to be connected to use it.
 
-     LED externo                     Arduino
-       anodo (pata larga) -------->   pin 8, a traves de una resistencia
-       cátodo (pata corta) ------->   GND                   (220-330 ohm)
+     External LED                    Arduino
+       anode (long leg) ---------->   pin 8, through a resistor
+       cathode (short leg) ------->   GND                   (220-330 ohm)
 
-  Este LED externo queda ENCENDIDO FIJO mientras dure la oscuridad (no
-  parpadea el S.O.S.); es solo un indicador visual aparte del zumbador y del
-  LED 13, que si siguen el patron Morse.
+  This external LED stays STEADILY ON while the darkness lasts (it does not
+  blink the S.O.S.); it is just a visual indicator separate from the buzzer
+  and LED 13, which do follow the Morse pattern.
 
-  Total: cuatro cables y dos resistencias. El zumbador ya estaba en el pin 9
-  de otro montaje, asi que solo se añaden la LDR y el LED del pin 8.
+  Total: four wires and two resistors. The buzzer was already on pin 9 from
+  another build, so only the LDR and the pin 8 LED are added.
 
-  Ninguna libreria. Nada que instalar.
+  No libraries. Nothing to install.
   ============================================================================
 */
 
 // ---------------------------------------------------------------------------
-// Mapa de pines
+// Pin map
 // ---------------------------------------------------------------------------
 const int PIN_LDR          = A0;
 const int PIN_ZUMBADOR     = 9;
-const int PIN_LED          = 13;  // el de la placa, con su resistencia incluida
-const int PIN_LED_EXTERNO  = 8;   // LED aparte, como en el sketch original
+const int PIN_LED          = 13;  // the on-board one, resistor included
+const int PIN_LED_EXTERNO  = 8;   // separate LED, as in the original sketch
 
 // ---------------------------------------------------------------------------
 // QUE TIPO DE ZUMBADOR HAY CONECTADO
 //
-// Pasivo : no suena solo, hay que darle la frecuencia con tone().
-// Activo : trae su propio oscilador; basta con darle corriente.
+// Passive : does not sound on its own; it needs the frequency from tone().
+// Active  : has its own oscillator; giving it power is enough.
 //
-// El del montaje es ACTIVO, comprobado con el sketch Prueba_Zumbador: sono en
-// la fase de 5V fijo y no en la de tone(). Por eso esto va en false.
+// The one in the build is ACTIVE, checked with the Prueba_Zumbador sketch: it
+// sounded in the steady 5V phase and not in the tone() one. That is why this is false.
 //
-// El S.O.S. se distingue igual con los dos, porque lo que lo identifica es el
-// RITMO de los simbolos, no la altura del tono.
+// The S.O.S. is just as recognizable with either, because what identifies it is the
+// RHYTHM of the symbols, not the pitch of the tone.
 // ---------------------------------------------------------------------------
 const bool ZUMBADOR_PASIVO = false;
 
 // ---------------------------------------------------------------------------
-// Sentido de la lectura.
+// Direction of the reading.
 //
-// Con el montaje de arriba, oscuro da numeros BAJOS. Si al probarlo sale al
-// reves -tapar la LDR sube el numero- se cambia esto a false y no hay que
-// tocar ni un cable.
+// With the wiring above, dark gives LOW numbers. If testing shows the opposite
+// -covering the LDR raises the number- set this to false and there is no need
+// to touch a single wire.
 // ---------------------------------------------------------------------------
 const bool OSCURO_ES_VALOR_BAJO = true;
 
 // ---------------------------------------------------------------------------
-// Los dos umbrales de la histeresis (ver la investigacion previa 2)
+// The two hysteresis thresholds (see prior research 2)
 // ---------------------------------------------------------------------------
-const int UMBRAL_ENTRA_OSCURO = 280;   // por debajo de esto, arranca el S.O.S.
-const int UMBRAL_SALE_OSCURO  = 380;   // por encima de esto, se calla
+const int UMBRAL_ENTRA_OSCURO = 280;   // below this, the S.O.S. starts
+const int UMBRAL_SALE_OSCURO  = 380;   // above this, it goes quiet
 
 // ---------------------------------------------------------------------------
-// El patron del S.O.S., en unidades Morse.
-// Posiciones pares = suena; impares = silencio.
+// The S.O.S. pattern, in Morse units.
+// Even positions = sound; odd = silence.
 //
 //    . . .        _ _ _        . . .
 // ---------------------------------------------------------------------------
 const int PATRON_SOS[] = {
-  1,1, 1,1, 1,3,      // S: tres puntos, y espacio de letra
-  3,1, 3,1, 3,3,      // O: tres rayas,  y espacio de letra
-  1,1, 1,1, 1,7       // S: tres puntos, y espacio de palabra
+  1,1, 1,1, 1,3,      // S: three dots, and letter gap
+  3,1, 3,1, 3,3,      // O: three dashes, and letter gap
+  1,1, 1,1, 1,7       // S: three dots, and word gap
 };
 const int PASOS_SOS = sizeof(PATRON_SOS) / sizeof(PATRON_SOS[0]);
 
-const unsigned long UNIDAD = 150;   // ms que dura un punto
-const int TONO_SOS = 1000;          // Hz; solo se usa si el zumbador es pasivo
+const unsigned long UNIDAD = 150;   // ms a dot lasts
+const int TONO_SOS = 1000;          // Hz; only used if the buzzer is passive
 
 // ---------------------------------------------------------------------------
-// Ritmo de las tareas. Ningun delay() en todo el programa.
+// Task rhythm. No delay() anywhere in the program.
 // ---------------------------------------------------------------------------
 const unsigned long PERIODO_MEDICION = 100;
 const unsigned long PERIODO_REPORTE  = 500;
 
 // ---------------------------------------------------------------------------
-// Estado
+// State
 // ---------------------------------------------------------------------------
 int  lecturaLuz   = 0;
-bool hayOscuridad = false;      // ¿estamos en alarma?
+bool hayOscuridad = false;      // are we in alarm?
 
-// Extremos vistos desde que arranco, para poder calibrar los umbrales.
+// Extremes seen since startup, so the thresholds can be calibrated.
 int  luzMinima = 1023;
 int  luzMaxima = 0;
 
-int  pasoMorse      = 0;        // en que simbolo del patron vamos
+int  pasoMorse      = 0;        // which symbol of the pattern we are on
 bool morseArrancado = false;
 
 unsigned long tMedicion = 0;
@@ -308,20 +310,20 @@ void setup() {
   pinMode(PIN_ZUMBADOR,    OUTPUT);
   pinMode(PIN_LED,         OUTPUT);
   pinMode(PIN_LED_EXTERNO, OUTPUT);
-  // Las entradas analogicas no necesitan pinMode para leerlas.
+  // Analog inputs do not need pinMode to be read.
 
-  Serial.println(F("== Detector de oscuridad =="));
+  Serial.println(F("== Darkness detector =="));
   Serial.println(F("Cristian Carrera"));
   Serial.println();
-  Serial.print(F("Entra en alarma por debajo de "));   Serial.println(UMBRAL_ENTRA_OSCURO);
-  Serial.print(F("Sale de la alarma por encima de ")); Serial.println(UMBRAL_SALE_OSCURO);
-  Serial.println(F("Entre esos dos valores se mantiene el estado (histeresis)."));
-  Serial.println(F("Usa el [min/max] del final de cada linea para calibrarlos."));
+  Serial.print(F("Enters the alarm below "));         Serial.println(UMBRAL_ENTRA_OSCURO);
+  Serial.print(F("Leaves the alarm above "));         Serial.println(UMBRAL_SALE_OSCURO);
+  Serial.println(F("Between those two values the state is kept (hysteresis)."));
+  Serial.println(F("Use the [min/max] at the end of each line to calibrate them."));
   Serial.println();
 }
 
 // ---------------------------------------------------------------------------
-// loop() es el planificador: le ofrece el turno a cada tarea, sin bloquear.
+// loop() is the scheduler: it offers each task its turn, without blocking.
 // ---------------------------------------------------------------------------
 void loop() {
   unsigned long ahora = millis();
@@ -332,7 +334,7 @@ void loop() {
 }
 
 // ===========================================================================
-// TAREA 1 - Medir la luz y decidir si hay oscuridad
+// TASK 1 - Measure the light and decide whether it is dark
 // ===========================================================================
 void tareaMedirLuz(unsigned long ahora) {
   if (ahora - tMedicion < PERIODO_MEDICION) return;
@@ -344,12 +346,12 @@ void tareaMedirLuz(unsigned long ahora) {
   if (claridad < luzMinima) luzMinima = claridad;
   if (claridad > luzMaxima) luzMaxima = claridad;
 
-  // Aqui esta la histeresis: cada frontera se comprueba solo en el sentido en
-  // el que puede cruzarse. Estando a oscuras no se mira el umbral de entrada,
-  // y estando en claro no se mira el de salida.
+  // Here is the hysteresis: each boundary is only checked in the direction in
+  // which it can be crossed. While dark, the entry threshold is not checked,
+  // and while bright, the exit threshold is not checked.
   if (!hayOscuridad && claridad < UMBRAL_ENTRA_OSCURO) {
     hayOscuridad = true;
-    digitalWrite(PIN_LED_EXTERNO, HIGH);  // fijo mientras dure la oscuridad
+    digitalWrite(PIN_LED_EXTERNO, HIGH);  // steady while the darkness lasts
     reiniciarMorse();
   } else if (hayOscuridad && claridad > UMBRAL_SALE_OSCURO) {
     hayOscuridad = false;
@@ -360,26 +362,26 @@ void tareaMedirLuz(unsigned long ahora) {
 }
 
 // ---------------------------------------------------------------------------
-// Devuelve siempre "cuanta luz hay", de 0 a 1023, sin importar como este
-// cableada la LDR. Asi el resto del programa razona en un solo sentido.
+// Always returns "how much light there is", from 0 to 1023, regardless of how
+// the LDR is wired. That way the rest of the program reasons in one direction.
 // ---------------------------------------------------------------------------
 int claridadNormalizada() {
   return OSCURO_ES_VALOR_BAJO ? lecturaLuz : (1023 - lecturaLuz);
 }
 
 // ===========================================================================
-// TAREA 2 - El S.O.S., como maquina de estados
+// TASK 2 - The S.O.S., as a state machine
 //
-// No usa delay(): en cada vuelta mira si al simbolo actual se le acabo el
-// tiempo. Si no, se sale y deja el micro libre. Por eso la luz se sigue
-// midiendo mientras suena, y la alarma se corta en el acto al dar luz.
+// It uses no delay(): on each pass it checks whether the current symbol's time
+// is up. If not, it returns and leaves the micro free. That is why the light keeps
+// being measured while it sounds, and the alarm cuts off instantly when light returns.
 // ===========================================================================
 void tareaAlarma(unsigned long ahora) {
   if (!hayOscuridad) return;
 
-  // Al entrar en alarma hay que emitir YA el primer simbolo. Sin esto se
-  // esperaria la duracion del paso 0 antes de sonar, y el primer punto del
-  // mensaje se perderia.
+  // On entering the alarm the first symbol has to sound RIGHT AWAY. Without this it
+  // would wait for the length of step 0 before sounding, and the first dot of the
+  // message would be lost.
   if (!morseArrancado) {
     morseArrancado = true;
     tMorse = ahora;
@@ -388,17 +390,17 @@ void tareaAlarma(unsigned long ahora) {
   }
 
   unsigned long duracion = (unsigned long)PATRON_SOS[pasoMorse] * UNIDAD;
-  if (ahora - tMorse < duracion) return;      // al simbolo actual aun le queda
+  if (ahora - tMorse < duracion) return;      // the current symbol still has time left
 
   tMorse = ahora;
   pasoMorse++;
-  if (pasoMorse >= PASOS_SOS) pasoMorse = 0;  // el mensaje se repite
+  if (pasoMorse >= PASOS_SOS) pasoMorse = 0;  // the message repeats
   aplicarPasoMorse();
 }
 
 // ---------------------------------------------------------------------------
-// Las posiciones pares del patron suenan; las impares son silencio.
-// El LED sigue al zumbador, para que el S.O.S. tambien se vea.
+// The even positions of the pattern sound; the odd ones are silence.
+// The LED follows the buzzer, so the S.O.S. can also be seen.
 // ---------------------------------------------------------------------------
 void aplicarPasoMorse() {
   bool suena = (pasoMorse % 2 == 0);
@@ -412,14 +414,14 @@ void reiniciarMorse() {
 }
 
 // ---------------------------------------------------------------------------
-// Una sola puerta para el sonido, valida para los dos tipos de zumbador. Asi
-// el resto del programa dice "suena" o "callate" sin saber cual esta puesto.
+// A single gateway for sound, valid for both buzzer types. That way
+// the rest of the program says "sound" or "be quiet" without knowing which one is fitted.
 // ---------------------------------------------------------------------------
 void sonar(int frecuencia) {
   if (ZUMBADOR_PASIVO) {
     tone(PIN_ZUMBADOR, frecuencia);
   } else {
-    digitalWrite(PIN_ZUMBADOR, HIGH);   // el activo se enciende y ya
+    digitalWrite(PIN_ZUMBADOR, HIGH);   // the active one just turns on
   }
 }
 
@@ -432,24 +434,24 @@ void callar() {
 }
 
 // ===========================================================================
-// TAREA 3 - Informe por el monitor serie (9600 baudios)
+// TASK 3 - Report on the serial monitor (9600 baud)
 // ===========================================================================
 void tareaReportar(unsigned long ahora) {
   if (ahora - tReporte < PERIODO_REPORTE) return;
   tReporte = ahora;
 
-  Serial.print(F("Luz: "));
+  Serial.print(F("Light: "));
   Serial.print(claridadNormalizada());
   Serial.print(F("/1023"));
 
-  Serial.print(F("  |  Ambiente: "));
-  Serial.print(hayOscuridad ? F("OSCURO ") : F("CON LUZ"));
+  Serial.print(F("  |  Room: "));
+  Serial.print(hayOscuridad ? F("DARK   ") : F("LIGHT  "));
 
-  Serial.print(F("  |  Alarma: "));
-  Serial.print(hayOscuridad ? F("S.O.S. SONANDO") : F("en silencio"));
+  Serial.print(F("  |  Alarm: "));
+  Serial.print(hayOscuridad ? F("S.O.S. SOUNDING") : F("silent"));
 
-  // Para calibrar: tapar la LDR baja el minimo, destaparla sube el maximo.
-  // Los dos umbrales deben quedar entre estos dos numeros.
+  // To calibrate: covering the LDR lowers the minimum, uncovering it raises the maximum.
+  // Both thresholds must sit between these two numbers.
   Serial.print(F("   [min "));
   Serial.print(luzMinima);
   Serial.print(F(" / max "));
