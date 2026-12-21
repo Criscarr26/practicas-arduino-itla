@@ -1,197 +1,194 @@
 /*
   ============================================================================
-  Sensor de distancia que gobierna un servo  (simulador)
+  Distance sensor that drives a servo  (simulator)
   ============================================================================
-  Autor : Cristian Carrera
-  Placa : Elegoo UNO R3 (compatible Arduino UNO)
+  Author : Cristian Carrera
+  Board  : Elegoo UNO R3 (Arduino UNO compatible)
 
-  Se uso asistencia de IA (Claude) para depurar y documentar. El montaje, la
-  calibracion y las pruebas sobre la placa son propios.
-
-  ============================================================================
-  INVESTIGACION PREVIA 1: ESTRUCTURAS DE CONTROL EN ARDUINO
-  ============================================================================
-  Arduino es C++, asi que dispone de las cuatro estructuras clasicas. Las
-  cuatro se usan en este programa, y cada una donde corresponde:
-
-  if / else if / else -> DECIDIR entre caminos segun una condicion.
-      Se usa aqui para clasificar la distancia en zonas. Es la estructura
-      correcta cuando las condiciones son RANGOS y no valores exactos.
-
-  switch / case ------> ELEGIR entre valores concretos y discretos.
-      Se usa aqui para actuar segun la zona ya calculada. Un switch sobre un
-      enum se lee mucho mejor que una escalera de seis if encadenados, y el
-      compilador avisa si se olvida un caso.
-      Limitacion importante: switch NO admite rangos ni condiciones, solo
-      valores constantes. Por eso primero se decide con if y luego se actua
-      con switch.
-
-  for ----------------> REPETIR un numero de veces CONOCIDO de antemano.
-      Se usa aqui para tomar varias muestras del sensor y quedarse con la
-      mediana.
-
-  while --------------> REPETIR MIENTRAS se cumpla una condicion, sin saber
-      cuantas vueltas seran. Se usa aqui en el ordenamiento de las muestras
-      y, sobre todo, hay que saber que el propio loop() de Arduino es en el
-      fondo un "while (true)".
+  AI assistance (Claude) was used to debug and document. The wiring, the
+  calibration and the tests on the board are my own.
 
   ============================================================================
-  INVESTIGACION PREVIA 2: ALCANCE Y FUNCIONAMIENTO DEL HC-SR04
+  PRIOR RESEARCH 1: CONTROL STRUCTURES IN ARDUINO
   ============================================================================
-  El sensor del kit es el HC-SR04. Segun su hoja de datos:
+  Arduino is C++, so it has the four classic structures. All four are used in
+  this program, each one where it belongs:
 
-      Alcance ....... de 2 cm a 400 cm  (4 metros)  <- LA DISTANCIA MAXIMA
-      Precision ..... aproximadamente 3 mm
-      Angulo ........ cono de unos 15 grados
-      Alimentacion .. 5 V, unos 15 mA
+  if / else if / else -> DECIDE between paths based on a condition.
+      Used here to sort the distance into zones. It is the right structure
+      when the conditions are RANGES and not exact values.
 
-  COMO FUNCIONA (eco por ultrasonido, el mismo principio del murcielago):
+  switch / case ------> PICK among concrete, discrete values.
+      Used here to act on the zone already computed. A switch over an enum
+      reads much better than a ladder of six chained ifs, and the compiler
+      warns if a case is forgotten.
+      Important limitation: switch does NOT take ranges or conditions, only
+      constant values. That is why it first decides with if and then acts
+      with switch.
 
-    1. Se envia un pulso de 10 microsegundos por el pin TRIG.
-    2. El sensor emite 8 rafagas de ultrasonido a 40 kHz por su emisor.
-    3. El sonido viaja, rebota en el obstaculo y vuelve al receptor.
-    4. El pin ECHO se pone en alto exactamente el tiempo que tardo el viaje
-       de ida y vuelta.
-    5. Se mide ese tiempo con pulseIn() y se convierte a distancia.
+  for ----------------> REPEAT a number of times KNOWN in advance.
+      Used here to take several sensor samples and keep the median.
 
-  LA FORMULA Y DE DONDE SALE:
+  while --------------> REPEAT WHILE a condition holds, without knowing how
+      many passes it will take. Used here when sorting the samples and,
+      above all, it is worth knowing that Arduino's own loop() is, at heart,
+      a "while (true)".
 
-      El sonido viaja a unos 343 m/s en aire a 20 grados, que son
-      0.0343 cm por microsegundo, o su inversa: 29.1 us por centimetro.
+  ============================================================================
+  PRIOR RESEARCH 2: RANGE AND OPERATION OF THE HC-SR04
+  ============================================================================
+  The kit's sensor is the HC-SR04. According to its datasheet:
+
+      Range ......... 2 cm to 400 cm  (4 meters)  <- THE MAXIMUM DISTANCE
+      Accuracy ...... about 3 mm
+      Angle ......... a cone of about 15 degrees
+      Power ......... 5 V, about 15 mA
+
+  HOW IT WORKS (ultrasonic echo, the same principle a bat uses):
+
+    1. A 10-microsecond pulse is sent through the TRIG pin.
+    2. The sensor fires 8 bursts of ultrasound at 40 kHz from its emitter.
+    3. The sound travels, bounces off the obstacle and returns to the receiver.
+    4. The ECHO pin goes high for exactly the time the round trip took.
+    5. That time is measured with pulseIn() and converted to distance.
+
+  THE FORMULA AND WHERE IT COMES FROM:
+
+      Sound travels at about 343 m/s in air at 20 degrees, which is
+      0.0343 cm per microsecond, or its inverse: 29.1 us per centimeter.
 
       distancia_cm = (tiempo_us / 29.1) / 2
 
-      Se divide entre 2 porque el tiempo medido es de IDA Y VUELTA, y a
-      nosotros solo nos interesa la ida.
+      It is divided by 2 because the measured time is the ROUND TRIP, and
+      we only care about the way there.
 
-  LIMITACIONES QUE HAY QUE CONOCER:
-    - Superficies blandas (tela, espuma) absorben el ultrasonido y no
-      devuelven eco: el sensor "no ve" una cortina.
-    - Superficies en angulo desvian el eco hacia otro lado.
-    - La velocidad del sonido depende de la temperatura, asi que en un dia
-      muy caluroso la medida se desvia un poco.
-    - Si no vuelve ningun eco, pulseIn() se queda esperando hasta agotar su
-      tiempo limite y devuelve 0. Hay que tratar ese caso.
+  LIMITATIONS WORTH KNOWING:
+    - Soft surfaces (fabric, foam) absorb the ultrasound and return no echo:
+      the sensor "does not see" a curtain.
+    - Angled surfaces bounce the echo off in another direction.
+    - The speed of sound depends on temperature, so on a very hot day the
+      measurement drifts a little.
+    - If no echo comes back, pulseIn() waits until its timeout runs out and
+      returns 0. That case has to be handled.
 
   ============================================================================
-  INVESTIGACION PREVIA 3: SENTENCIA PARA ENCENDER Y APAGAR UN MOTOR
+  PRIOR RESEARCH 3: STATEMENT TO TURN A MOTOR ON AND OFF
   ============================================================================
-  Depende del tipo de motor. Los tres casos habituales:
+  It depends on the type of motor. The three usual cases:
 
-  A) SERVOMOTOR (SG90, el del kit) - es el que usa este programa
+  A) SERVO MOTOR (SG90, the one in the kit) - the one this program uses
        #include <Servo.h>
        Servo miServo;
-       miServo.attach(pin);        // enciende: el servo pasa a responder
-       miServo.write(angulo);      // lo posiciona entre 0 y 180 grados
-       miServo.detach();           // APAGA: deja de enviarle pulsos
+       miServo.attach(pin);        // on: the servo starts responding
+       miServo.write(angulo);      // positions it between 0 and 180 degrees
+       miServo.detach();           // OFF: stops sending it pulses
 
-     El servo no se controla con voltaje sino con el ancho de un pulso que
-     se repite cada 20 ms: 1 ms equivale a 0 grados y 2 ms a 180 grados.
-     La libreria Servo se encarga de generar esos pulsos por debajo.
-     Aqui el "rotor encendido" se representa barriendo el servo de lado a
-     lado de forma continua, y "apagado" con detach() mas write() al centro.
+     A servo is not controlled by voltage but by the width of a pulse that
+     repeats every 20 ms: 1 ms means 0 degrees and 2 ms means 180 degrees.
+     The Servo library generates those pulses behind the scenes.
+     Here "rotor on" is shown by sweeping the servo continuously from side
+     to side, and "off" with detach() plus write() to the center.
 
-  B) MOTOR DC con driver L298N o L293D
-       digitalWrite(IN1, HIGH); digitalWrite(IN2, LOW);  // gira
-       analogWrite(ENA, velocidad);                      // velocidad 0-255
-       digitalWrite(IN1, LOW);  digitalWrite(IN2, LOW);  // se detiene
+  B) DC MOTOR with an L298N or L293D driver
+       digitalWrite(IN1, HIGH); digitalWrite(IN2, LOW);  // spins
+       analogWrite(ENA, velocidad);                      // speed 0-255
+       digitalWrite(IN1, LOW);  digitalWrite(IN2, LOW);  // stops
 
-  C) MOTOR PASO A PASO (28BYJ-48 con ULN2003)
+  C) STEPPER MOTOR (28BYJ-48 with ULN2003)
        #include <Stepper.h>
        Stepper motor(2048, 8, 10, 9, 11);
        motor.setSpeed(10);
-       motor.step(2048);      // una vuelta completa (OJO: esto BLOQUEA)
+       motor.step(2048);      // one full turn (NOTE: this BLOCKS)
 
-  NUNCA se conecta un motor DC directamente a un pin de Arduino. Un pin
-  entrega 40 mA como maximo absoluto y un motor pide cientos. Hace falta
-  siempre un driver o al menos un transistor.
-
-  ============================================================================
-  INVESTIGACION PREVIA 4: ¿SOPORTA ARDUINO HILOS Y TAREAS?
-  ============================================================================
-  La respuesta corta es NO, y la larga es mas interesante.
-
-  El ATmega328P del UNO tiene UN solo nucleo, no tiene sistema operativo y no
-  tiene unidad de gestion de memoria. No existen hilos reales: en cada
-  instante se ejecuta una sola instruccion.
-
-  Pero SI se puede tener CONCURRENCIA, que no es lo mismo que paralelismo.
-  Concurrencia es organizar el programa para que varias tareas progresen
-  intercaladas; paralelismo es ejecutarlas literalmente a la vez, y eso
-  requiere varios nucleos.
-
-  Las tres vias reales en Arduino:
-
-  1. MULTITAREA COOPERATIVA CON millis()  <- la que usa este programa
-     Ninguna funcion bloquea. Cada tarea mira el reloj, se pregunta "¿ya me
-     toca?", hace su trabajo en microsegundos y devuelve el control. El
-     loop() se convierte en un planificador.
-
-  2. INTERRUPCIONES (attachInterrupt, temporizadores)
-     Es lo mas parecido a la expulsion de un sistema operativo: un evento
-     externo detiene el programa principal y ejecuta otra rutina.
-
-  3. UN RTOS DE VERDAD
-     Existe un port de FreeRTOS para AVR, y placas como el ESP32 traen
-     FreeRTOS integrado con DOS nucleos, donde si hay paralelismo real.
-
-  POR QUE ESTE PROGRAMA OBLIGA A ELLO:
-  El programa tiene que hacer cuatro cosas con ritmos distintos AL MISMO
-  TIEMPO: medir la distancia, mover el servo, parpadear el LED y pitar. Si
-  se programara con delay(), mientras el LED espera su parpadeo el sensor
-  estaria ciego y el servo congelado. Por eso aqui NO HAY UN SOLO delay()
-  en todo el programa.
+  NEVER connect a DC motor directly to an Arduino pin. A pin supplies 40 mA
+  as an absolute maximum and a motor draws hundreds. A driver, or at least a
+  transistor, is always needed.
 
   ============================================================================
-  LOS CUATRO CRITERIOS, Y COMO SE RESUELVE SU SOLAPAMIENTO
+  PRIOR RESEARCH 4: DOES ARDUINO SUPPORT THREADS AND TASKS?
   ============================================================================
-  Con un maximo de 400 cm, esos porcentajes dan:
+  The short answer is NO, and the long one is more interesting.
+
+  The UNO's ATmega328P has a SINGLE core, no operating system and no memory
+  management unit. There are no real threads: at any instant only one
+  instruction runs.
+
+  But you CAN have CONCURRENCY, which is not the same as parallelism.
+  Concurrency is organizing the program so several tasks make progress
+  interleaved; parallelism is literally running them at the same time, and
+  that needs several cores.
+
+  The three real options on Arduino:
+
+  1. COOPERATIVE MULTITASKING WITH millis()  <- the one this program uses
+     No function blocks. Each task checks the clock, asks itself "is it my
+     turn yet?", does its work in microseconds and hands control back.
+     loop() becomes a scheduler.
+
+  2. INTERRUPTS (attachInterrupt, timers)
+     The closest thing to an operating system's preemption: an external
+     event stops the main program and runs another routine.
+
+  3. A REAL RTOS
+     There is a FreeRTOS port for AVR, and boards like the ESP32 ship with
+     FreeRTOS built in and TWO cores, where there is real parallelism.
+
+  WHY THIS PROGRAM REQUIRES IT:
+  The program has to do four things with different rhythms AT THE SAME
+  TIME: measure the distance, move the servo, blink the LED and beep. If it
+  were written with delay(), while the LED waits to blink the sensor would
+  be blind and the servo frozen. That is why there is NOT A SINGLE delay()
+  in the whole program.
+
+  ============================================================================
+  THE FOUR CRITERIA, AND HOW THEIR OVERLAP IS RESOLVED
+  ============================================================================
+  With a maximum of 400 cm, those percentages give:
 
       95% = 380 cm      50% = 200 cm      26% = 104 cm
        5% =  20 cm      25% = 100 cm       4% =  16 cm
 
-  Los rangos se SOLAPAN y hay que decidir una interpretacion:
+  The ranges OVERLAP and an interpretation has to be chosen:
 
-    - El criterio 3 (25%-50%) y el criterio 4 (4%-26%) se pisan entre 100 y
-      104 cm.
-    - El criterio 4 baja hasta el 4% (16 cm), por debajo del 5% (20 cm) que
-      el criterio 1 fija como limite inferior de operacion.
+    - Criterion 3 (25%-50%) and criterion 4 (4%-26%) overlap between 100
+      and 104 cm.
+    - Criterion 4 goes down to 4% (16 cm), below the 5% (20 cm) that
+      criterion 1 sets as the lower operating limit.
 
-  INTERPRETACION APLICADA, y su justificacion:
-  se evalua de MAS URGENTE (mas cerca) a MENOS urgente. En un sistema de
-  proximidad, cuanto mas cerca esta el obstaculo mas critica es la alarma,
-  asi que la zona mas cercana manda sobre la mas lejana. Queda:
+  INTERPRETATION APPLIED, and why:
+  zones are checked from MOST urgent (closest) to LEAST urgent. In a
+  proximity system, the closer the obstacle the more critical the alarm, so
+  the nearest zone wins over the farther one. The result:
 
-      d < 16 cm ............ TODO APAGADO (fuera de rango util, criterio 2)
-      16 <= d <= 104 cm .... motor ON + LED parpadeo RAPIDO + sirena  (crit. 4)
-      104 < d <= 200 cm .... motor ON + LED parpadeo LENTO  + pitido  (crit. 3)
-      200 < d <= 380 cm .... motor ON + LED FIJO encendido            (crit. 1)
-      d > 380 cm ........... TODO APAGADO (fuera de rango, criterio 2)
+      d < 16 cm ............ ALL OFF (outside the useful range, criterion 2)
+      16 <= d <= 104 cm .... motor ON + FAST LED blink + siren  (crit. 4)
+      104 < d <= 200 cm .... motor ON + SLOW LED blink + beep   (crit. 3)
+      200 < d <= 380 cm .... motor ON + LED steadily ON         (crit. 1)
+      d > 380 cm ........... ALL OFF (out of range, criterion 2)
 
   ============================================================================
-  MONTAJE
+  WIRING
   ============================================================================
      HC-SR04:  VCC -> 5V     TRIG -> pin 9
                GND -> GND    ECHO -> pin 10
-     Servo SG90: rojo -> 5V,  marron/negro -> GND,  naranja/amarillo -> pin 6
-     Zumbador PASIVO: (+) -> pin 8,  (-) -> GND
-     LED: el integrado del pin 13 (opcionalmente uno externo con 220 ohm)
+     SG90 servo: red -> 5V,  brown/black -> GND,  orange/yellow -> pin 6
+     PASSIVE buzzer: (+) -> pin 8,  (-) -> GND
+     LED: the built-in one on pin 13 (optionally an external one with 220 ohm)
 
-  NOTA SOBRE TEMPORIZADORES: en el UNO la libreria Servo usa el Timer1 y la
-  funcion tone() usa el Timer2. Son distintos, asi que servo y zumbador
-  conviven sin problema. Si se usara la libreria Tone en el pin equivocado
-  si habria conflicto.
+  NOTE ON TIMERS: on the UNO the Servo library uses Timer1 and the tone()
+  function uses Timer2. They are different, so the servo and the buzzer get
+  along fine. Using the Tone library on the wrong pin would cause a conflict.
 
-  AVISO DE ALIMENTACION: el SG90 puede tirar picos de 500 mA al arrancar. Con
-  un solo servo y USB suele bastar, pero si la placa se reinicia sola hay que
-  alimentar el servo con una fuente externa de 5 V compartiendo el GND.
+  POWER WARNING: the SG90 can draw 500 mA peaks when it starts. With a single
+  servo, USB is usually enough, but if the board resets on its own, power the
+  servo from an external 5 V supply sharing GND.
   ============================================================================
 */
 
 #include <Servo.h>
 
 // ---------------------------------------------------------------------------
-// Mapa de pines
+// Pin map
 // ---------------------------------------------------------------------------
 const int PIN_TRIG     = 9;
 const int PIN_ECHO     = 10;
@@ -200,47 +197,47 @@ const int PIN_ZUMBADOR = 8;
 const int PIN_LED      = 13;
 
 // ---------------------------------------------------------------------------
-// Parametros del sensor y umbrales derivados del alcance del sensor
+// Sensor parameters and thresholds derived from the sensor's range
 // ---------------------------------------------------------------------------
-const float DISTANCIA_MAXIMA = 400.0;   // cm, hoja de datos del HC-SR04
+const float DISTANCIA_MAXIMA = 400.0;   // cm, HC-SR04 datasheet
 
 const float UMBRAL_95 = DISTANCIA_MAXIMA * 0.95;   // 380 cm
 const float UMBRAL_50 = DISTANCIA_MAXIMA * 0.50;   // 200 cm
 const float UMBRAL_26 = DISTANCIA_MAXIMA * 0.26;   // 104 cm
 const float UMBRAL_04 = DISTANCIA_MAXIMA * 0.04;   //  16 cm
 
-// Tiempo limite de pulseIn. Ida y vuelta de 400 cm son 800 cm de recorrido:
-// 800 * 29.1 = 23280 us. Se redondea a 25000 para dejar margen.
+// pulseIn timeout. A 400 cm round trip is 800 cm of travel:
+// 800 * 29.1 = 23280 us. Rounded up to 25000 to leave some margin.
 const unsigned long TIEMPO_LIMITE_ECO = 25000UL;
 
 // ---------------------------------------------------------------------------
-// Ritmos de cada tarea (en ms). Ningun delay(): todo se compara con millis().
+// Rhythm of each task (in ms). No delay(): everything is compared with millis().
 // ---------------------------------------------------------------------------
-const unsigned long PERIODO_MEDICION   = 60;    // el sensor necesita >= 50 ms
-const unsigned long PERIODO_SERVO      = 15;    // un grado cada 15 ms
-const unsigned long PARPADEO_LENTO     = 400;   // criterio 3
-const unsigned long PARPADEO_RAPIDO    = 100;   // criterio 4
-const unsigned long PERIODO_REPORTE    = 500;   // monitor serie
+const unsigned long PERIODO_MEDICION   = 60;    // the sensor needs >= 50 ms
+const unsigned long PERIODO_SERVO      = 15;    // one degree every 15 ms
+const unsigned long PARPADEO_LENTO     = 400;   // criterion 3
+const unsigned long PARPADEO_RAPIDO    = 100;   // criterion 4
+const unsigned long PERIODO_REPORTE    = 500;   // serial monitor
 
-// Frecuencias del zumbador
-const int TONO_LENTO   = 1000;   // pitido simple, zona media
-const int TONO_SIRENA_A = 1800;  // sirena de dos tonos, zona cercana
+// Buzzer frequencies
+const int TONO_LENTO   = 1000;   // simple beep, medium zone
+const int TONO_SIRENA_A = 1800;  // two-tone siren, near zone
 const int TONO_SIRENA_B = 1200;
 
 // ---------------------------------------------------------------------------
-// Las cuatro zonas, como tipo enumerado.
-// Darles nombre en vez de usar 0, 1, 2, 3 hace el switch legible y evita
-// errores tontos al comparar.
+// The four zones, as an enumerated type.
+// Naming them instead of using 0, 1, 2, 3 makes the switch readable and avoids
+// silly mistakes when comparing.
 // ---------------------------------------------------------------------------
 enum Zona {
-  FUERA_DE_RANGO,   // criterio 2: todo apagado
-  ZONA_LEJANA,      // criterio 1: motor ON, LED fijo
-  ZONA_MEDIA,       // criterio 3: parpadeo lento + pitido
-  ZONA_CERCANA      // criterio 4: parpadeo rapido + sirena
+  FUERA_DE_RANGO,   // criterion 2: everything off
+  ZONA_LEJANA,      // criterion 1: motor ON, steady LED
+  ZONA_MEDIA,       // criterion 3: slow blink + beep
+  ZONA_CERCANA      // criterion 4: fast blink + siren
 };
 
 // ---------------------------------------------------------------------------
-// Estado del programa
+// Program state
 // ---------------------------------------------------------------------------
 Servo rotor;
 
@@ -250,12 +247,12 @@ Zona   zonaAnterior = FUERA_DE_RANGO;
 
 bool   motorEncendido = false;
 int    anguloServo    = 0;
-int    pasoServo      = 1;        // +1 o -1, para el barrido de ida y vuelta
+int    pasoServo      = 1;        // +1 or -1, for the back-and-forth sweep
 
 bool   ledEncendido   = false;
 bool   sirenaEnTonoA  = false;
 
-// Marcas de tiempo de cada tarea concurrente
+// Timestamps of each concurrent task
 unsigned long tMedicion = 0;
 unsigned long tServo    = 0;
 unsigned long tParpadeo = 0;
@@ -272,26 +269,26 @@ void setup() {
 
   digitalWrite(PIN_TRIG, LOW);
 
-  Serial.println(F("== Sensor de distancia con servo =="));
+  Serial.println(F("== Distance sensor with servo =="));
   Serial.println(F("Cristian Carrera"));
   Serial.println();
-  Serial.println(F("Umbrales calculados sobre 400 cm de alcance maximo:"));
+  Serial.println(F("Thresholds computed over a 400 cm maximum range:"));
   Serial.print(F("  95% = ")); Serial.print(UMBRAL_95); Serial.println(F(" cm"));
   Serial.print(F("  50% = ")); Serial.print(UMBRAL_50); Serial.println(F(" cm"));
   Serial.print(F("  26% = ")); Serial.print(UMBRAL_26); Serial.println(F(" cm"));
   Serial.print(F("   4% = ")); Serial.print(UMBRAL_04); Serial.println(F(" cm"));
   Serial.println();
 
-  // El motor tiene que arrancar encendido en cuanto se transfiere el codigo,
-  // siempre que la distancia este en rango. Se enciende aqui y la
-  // primera medicion decidira si sigue o no.
+  // The motor has to start up running as soon as the code is uploaded,
+  // as long as the distance is in range. It is turned on here and the
+  // first measurement decides whether it keeps going.
   encenderMotor();
 }
 
 // ---------------------------------------------------------------------------
-// loop() como PLANIFICADOR cooperativo. Ofrece la CPU a cada tarea, una tras
-// otra, miles de veces por segundo. Regla de oro: aqui no puede haber ni un
-// solo delay().
+// loop() as a cooperative SCHEDULER. It offers the CPU to each task, one after
+// another, thousands of times per second. Golden rule: there cannot be a
+// single delay() here.
 // ---------------------------------------------------------------------------
 void loop() {
   unsigned long ahora = millis();
@@ -303,16 +300,16 @@ void loop() {
 }
 
 // ===========================================================================
-// TAREA 1 - Medir la distancia y clasificarla en una zona
+// TASK 1 - Measure the distance and sort it into a zone
 // ===========================================================================
 void tareaMedirDistancia(unsigned long ahora) {
-  if (ahora - tMedicion < PERIODO_MEDICION) return;   // todavia no toca
+  if (ahora - tMedicion < PERIODO_MEDICION) return;   // not time yet
   tMedicion = ahora;
 
   distancia = medirDistanciaFiltrada();
   zonaActual = clasificarZona(distancia);
 
-  // El motor solo se apaga si salimos del rango util (criterio 2).
+  // The motor only turns off if we leave the useful range (criterion 2).
   if (zonaActual == FUERA_DE_RANGO) {
     if (motorEncendido) apagarMotor();
   } else {
@@ -321,54 +318,54 @@ void tareaMedirDistancia(unsigned long ahora) {
 }
 
 // ---------------------------------------------------------------------------
-// Una sola lectura del sensor, en centimetros. Devuelve -1 si no hubo eco.
+// A single sensor reading, in centimeters. Returns -1 if there was no echo.
 // ---------------------------------------------------------------------------
 float medirDistanciaCruda() {
-  // Pulso de disparo: 10 us en alto, como pide la hoja de datos.
+  // Trigger pulse: 10 us high, as the datasheet asks.
   digitalWrite(PIN_TRIG, LOW);
   delayMicroseconds(2);
   digitalWrite(PIN_TRIG, HIGH);
   delayMicroseconds(10);
   digitalWrite(PIN_TRIG, LOW);
 
-  // pulseIn mide cuanto tiempo permanece ECHO en alto.
+  // pulseIn measures how long ECHO stays high.
   unsigned long duracion = pulseIn(PIN_ECHO, HIGH, TIEMPO_LIMITE_ECO);
 
-  if (duracion == 0) return -1.0;      // no volvio eco: nada delante
+  if (duracion == 0) return -1.0;      // no echo came back: nothing in front
 
-  // La formula investigada: se divide entre 29.1 us/cm y entre 2 por el
-  // viaje de ida y vuelta.
+  // The formula researched: divide by 29.1 us/cm and by 2 for the
+  // round trip.
   return (duracion / 29.1) / 2.0;
 }
 
 // ---------------------------------------------------------------------------
-// Toma varias muestras y devuelve la MEDIANA.
-// Se usa mediana y no promedio a proposito: el HC-SR04 suelta lecturas
-// disparatadas de vez en cuando, y un solo valor absurdo arruinaria el
-// promedio, mientras que a la mediana no le afecta.
+// Takes several samples and returns the MEDIAN.
+// The median is used instead of the average on purpose: the HC-SR04 gives
+// wild readings now and then, and a single absurd value would ruin the
+// average, while the median is not affected.
 //
-// Aqui aparecen el bucle for (numero de vueltas conocido) y el while
-// (numero de vueltas desconocido, depende de como esten los datos).
+// Here the for loop (known number of passes) and the while loop
+// (unknown number of passes, depends on the data) both appear.
 // ---------------------------------------------------------------------------
 float medirDistanciaFiltrada() {
   const int MUESTRAS = 5;
   float m[MUESTRAS];
   int validas = 0;
 
-  // for: se sabe exactamente cuantas muestras se van a tomar.
+  // for: exactly how many samples will be taken is known.
   for (int i = 0; i < MUESTRAS; i++) {
     float d = medirDistanciaCruda();
     if (d > 0) {
       m[validas] = d;
       validas++;
     }
-    delayMicroseconds(3000);   // el sensor necesita respirar entre disparos
+    delayMicroseconds(3000);   // the sensor needs a breather between triggers
   }
 
   if (validas == 0) return -1.0;
 
-  // Ordenamiento por insercion. El while da vueltas MIENTRAS haga falta
-  // mover el elemento hacia atras: no se sabe de antemano cuantas seran.
+  // Insertion sort. The while loop runs WHILE the element still needs to
+  // move back: how many passes that takes is not known in advance.
   for (int i = 1; i < validas; i++) {
     float clave = m[i];
     int j = i - 1;
@@ -379,36 +376,36 @@ float medirDistanciaFiltrada() {
     m[j + 1] = clave;
   }
 
-  return m[validas / 2];   // el del medio
+  return m[validas / 2];   // the middle one
 }
 
 // ---------------------------------------------------------------------------
-// Clasifica la distancia en una zona.
-// Aqui va el if/else if porque las condiciones son RANGOS: switch no sabe
-// comparar rangos, solo valores exactos.
-// El orden es de MAS CERCA a MAS LEJOS, que es la interpretacion justificada
-// arriba para resolver el solapamiento de los criterios.
+// Sorts the distance into a zone.
+// if/else if goes here because the conditions are RANGES: switch cannot
+// compare ranges, only exact values.
+// The order is from CLOSEST to FARTHEST, which is the interpretation justified
+// above to resolve the overlap between criteria.
 // ---------------------------------------------------------------------------
 Zona clasificarZona(float d) {
   if (d < 0) {
-    return FUERA_DE_RANGO;              // sin eco: nada delante
+    return FUERA_DE_RANGO;              // no echo: nothing in front
   } else if (d < UMBRAL_04) {
-    return FUERA_DE_RANGO;              // demasiado cerca (< 4%)
+    return FUERA_DE_RANGO;              // too close (< 4%)
   } else if (d <= UMBRAL_26) {
-    return ZONA_CERCANA;                // criterio 4: 4% a 26%
+    return ZONA_CERCANA;                // criterion 4: 4% to 26%
   } else if (d <= UMBRAL_50) {
-    return ZONA_MEDIA;                  // criterio 3: 26% a 50%
+    return ZONA_MEDIA;                  // criterion 3: 26% to 50%
   } else if (d <= UMBRAL_95) {
-    return ZONA_LEJANA;                 // criterio 1: 50% a 95%
+    return ZONA_LEJANA;                 // criterion 1: 50% to 95%
   } else {
-    return FUERA_DE_RANGO;              // mas alla del 95%
+    return FUERA_DE_RANGO;              // beyond 95%
   }
 }
 
 // ===========================================================================
-// TAREA 2 - Mover el motor sin bloquear
-// El servo barre de 0 a 180 y vuelve, avanzando un grado cada 15 ms. Asi el
-// movimiento se ve continuo pero la funcion regresa en microsegundos.
+// TASK 2 - Move the motor without blocking
+// The servo sweeps from 0 to 180 and back, one degree every 15 ms. That way the
+// motion looks continuous but the function returns in microseconds.
 // ===========================================================================
 void tareaMoverMotor(unsigned long ahora) {
   if (!motorEncendido) return;
@@ -417,7 +414,7 @@ void tareaMoverMotor(unsigned long ahora) {
 
   anguloServo += pasoServo;
 
-  // Al llegar a un extremo se invierte el sentido del barrido.
+  // On reaching an end, the sweep direction reverses.
   if (anguloServo >= 180) { anguloServo = 180; pasoServo = -1; }
   if (anguloServo <= 0)   { anguloServo = 0;   pasoServo =  1; }
 
@@ -425,56 +422,56 @@ void tareaMoverMotor(unsigned long ahora) {
 }
 
 void encenderMotor() {
-  rotor.attach(PIN_SERVO);       // sentencia investigada: enciende el servo
+  rotor.attach(PIN_SERVO);       // statement researched: turns the servo on
   motorEncendido = true;
-  Serial.println(F(">> MOTOR ENCENDIDO"));
+  Serial.println(F(">> MOTOR ON"));
 }
 
 void apagarMotor() {
-  rotor.write(90);               // se deja centrado
-  rotor.detach();                // sentencia investigada: lo apaga
+  rotor.write(90);               // left centered
+  rotor.detach();                // statement researched: turns it off
   motorEncendido = false;
-  Serial.println(F(">> MOTOR APAGADO"));
+  Serial.println(F(">> MOTOR OFF"));
 }
 
 // ===========================================================================
-// TAREA 3 - Luz y sonido segun la zona
-// Aqui va el switch: la zona ya esta calculada y es un valor discreto, que es
-// justo para lo que sirve switch. Se lee mucho mejor que seis if anidados.
+// TASK 3 - Light and sound depending on the zone
+// switch goes here: the zone is already computed and is a discrete value, which is
+// exactly what switch is for. It reads much better than six nested ifs.
 // ===========================================================================
 void tareaLuzYSonido(unsigned long ahora) {
 
   switch (zonaActual) {
 
-    // --- Criterio 2: fuera del 5%-95%, todo apagado --------------------
+    // --- Criterion 2: outside 5%-95%, everything off -------------------
     case FUERA_DE_RANGO:
       digitalWrite(PIN_LED, LOW);
       noTone(PIN_ZUMBADOR);
       ledEncendido = false;
       break;
 
-    // --- Criterio 1: en rango, LED fijo encendido y sin sonido ---------
+    // --- Criterion 1: in range, LED steadily on and no sound -----------
     case ZONA_LEJANA:
       digitalWrite(PIN_LED, HIGH);
       noTone(PIN_ZUMBADOR);
       ledEncendido = true;
       break;
 
-    // --- Criterio 3: parpadeo lento + pitido al mismo ritmo ------------
+    // --- Criterion 3: slow blink + beep at the same rhythm --------------
     case ZONA_MEDIA:
       if (ahora - tParpadeo >= PARPADEO_LENTO) {
         tParpadeo = ahora;
         ledEncendido = !ledEncendido;
         digitalWrite(PIN_LED, ledEncendido);
 
-        // El sonido sigue EXACTAMENTE el ritmo de la luz, a proposito:
-        // suena cuando el LED se enciende y calla cuando se apaga.
+        // The sound follows the light's rhythm EXACTLY, on purpose:
+        // it sounds when the LED turns on and stops when it turns off.
         if (ledEncendido) tone(PIN_ZUMBADOR, TONO_LENTO);
         else              noTone(PIN_ZUMBADOR);
       }
       break;
 
-    // --- Criterio 4: parpadeo rapido + sirena de dos tonos -------------
+    // --- Criterion 4: fast blink + two-tone siren -----------------------
     case ZONA_CERCANA:
       if (ahora - tParpadeo >= PARPADEO_RAPIDO) {
         tParpadeo = ahora;
@@ -482,9 +479,9 @@ void tareaLuzYSonido(unsigned long ahora) {
         digitalWrite(PIN_LED, ledEncendido);
 
         if (ledEncendido) {
-          // "Sonido particular": alterna dos frecuencias, lo que produce la
-          // sirena tipica de alarma de proximidad y se distingue sin dudar
-          // del pitido simple de la zona media.
+          // "Particular sound": it alternates two frequencies, which produces the
+          // typical proximity-alarm siren and is clearly distinct
+          // from the simple beep of the medium zone.
           sirenaEnTonoA = !sirenaEnTonoA;
           tone(PIN_ZUMBADOR, sirenaEnTonoA ? TONO_SIRENA_A : TONO_SIRENA_B);
         } else {
@@ -496,12 +493,12 @@ void tareaLuzYSonido(unsigned long ahora) {
 }
 
 // ===========================================================================
-// TAREA 4 - Reportar por el monitor serie
+// TASK 4 - Report on the serial monitor
 // ===========================================================================
 void tareaReportar(unsigned long ahora) {
-  // Un cambio de zona se avisa al instante, sin esperar al reporte periodico.
+  // A zone change is reported instantly, without waiting for the periodic report.
   if (zonaActual != zonaAnterior) {
-    Serial.print(F("*** CAMBIO DE ZONA -> "));
+    Serial.print(F("*** ZONE CHANGE -> "));
     Serial.println(nombreZona(zonaActual));
     zonaAnterior = zonaActual;
   }
@@ -509,30 +506,30 @@ void tareaReportar(unsigned long ahora) {
   if (ahora - tReporte < PERIODO_REPORTE) return;
   tReporte = ahora;
 
-  Serial.print(F("Distancia: "));
+  Serial.print(F("Distance: "));
   if (distancia < 0) {
-    Serial.print(F("sin eco"));
+    Serial.print(F("no echo"));
   } else {
     Serial.print(distancia, 1);
     Serial.print(F(" cm ("));
     Serial.print((distancia / DISTANCIA_MAXIMA) * 100.0, 1);
     Serial.print(F(" %)"));
   }
-  Serial.print(F("  |  Zona: "));
+  Serial.print(F("  |  Zone: "));
   Serial.print(nombreZona(zonaActual));
   Serial.print(F("  |  Motor: "));
   Serial.println(motorEncendido ? F("ON") : F("OFF"));
 }
 
 // ---------------------------------------------------------------------------
-// Segundo switch, esta vez para traducir el enum a texto legible.
+// Second switch, this time to turn the enum into readable text.
 // ---------------------------------------------------------------------------
 const __FlashStringHelper *nombreZona(Zona z) {
   switch (z) {
-    case FUERA_DE_RANGO: return F("FUERA DE RANGO");
-    case ZONA_LEJANA:    return F("LEJANA (LED fijo)");
-    case ZONA_MEDIA:     return F("MEDIA (parpadeo lento)");
-    case ZONA_CERCANA:   return F("CERCANA (parpadeo rapido)");
+    case FUERA_DE_RANGO: return F("OUT OF RANGE");
+    case ZONA_LEJANA:    return F("FAR (steady LED)");
+    case ZONA_MEDIA:     return F("MEDIUM (slow blink)");
+    case ZONA_CERCANA:   return F("NEAR (fast blink)");
   }
   return F("?");
 }
