@@ -1,204 +1,206 @@
 /*
   ============================================================================
-  Sensor de distancia con aviso sonoro proporcional
+  Distance sensor with a proportional sound warning
   ============================================================================
-  Autor : Cristian Carrera
-  Placa : Elegoo UNO R3 (compatible Arduino UNO)
+  Author : Cristian Carrera
+  Board  : Elegoo UNO R3 (Arduino UNO compatible)
 
-  Se uso asistencia de IA (Claude) para depurar y documentar. El montaje, la
-  calibracion y las pruebas sobre la placa son propios.
-
-  ============================================================================
-  LOS PINES SON LOS DEL MONTAJE, NO AL REVES
-  ============================================================================
-  El circuito esta armado siguiendo el tutorial del sensor de aparcamiento,
-  que usa esta conexion:
-
-        ECHO -> pin 2        TRIG -> pin 3        zumbador -> pin 9
-
-  El programa usa exactamente esos pines. Cambiar una linea de codigo cuesta
-  nada; recablear cuesta tiempo y se sueltan los cables de al lado. Si algun
-  dia se mueve el montaje, se ajusta abajo en el mapa de pines y ya.
+  AI assistance (Claude) was used to debug and document. The wiring, the
+  calibration and the tests on the board are my own.
 
   ============================================================================
-  POR QUE ESTA VERSION NO LLEVA MOTOR
+  THE PINS FOLLOW THE WIRING, NOT THE OTHER WAY AROUND
   ============================================================================
-  No tenia un servo a mano, asi que resolvi el mismo objetivo con lo que si
-  tenia. Lo que importa es el objetivo, no la pieza concreta: medir la
-  distancia y decidir cuando algo debe CONTINUAR y cuando debe DETENERSE.
-  Aqui ese papel lo hacen dos zumbadores en lugar de un motor.
+  The circuit is built following the parking sensor tutorial, which uses
+  this connection:
 
-  Este sketch NO usa la libreria Servo. Si el IDE pide instalar algo de
-  motores, es que esta abierto el sketch de la carpeta sensor_distancia_servo,
-  que sirve solo para el simulador.
+        ECHO -> pin 2        TRIG -> pin 3        buzzer -> pin 9
 
-  ============================================================================
-  EL PITIDO VA MAS RAPIDO CUANTO MAS CERCA
-  ============================================================================
-  Es el comportamiento de un sensor de aparcamiento de verdad, y es la parte
-  mas util del aparato: el oido nota el CAMBIO DE RITMO mucho antes que un
-  numero en pantalla, y sin tener que mirar.
-
-  El ritmo no salta por escalones, va cambiando de forma continua:
-
-        10 cm o menos ...  tono continuo, sin cortes   (maxima urgencia)
-         15 cm .........  pitidos cada 101 ms          (muy rapido)
-         20 cm .........  pitidos cada 142 ms
-         30 cm .........  pitidos cada 224 ms
-         50 cm .........  pitidos cada 388 ms
-         75 cm .........  pitidos cada 594 ms
-        100 cm o mas ...  pitidos cada 800 ms          (muy lento)
-        sin eco .......   callado
-
-  El intervalo se saca con una interpolacion lineal entre esos dos extremos,
-  que es lo mismo que hace la funcion map() del tutorial, pero escrito a mano
-  con numeros decimales para no perder precision en distancias cortas.
-
-  POR QUE EL AVISO LLEGA SOLO HASTA 1 METRO Y NO HASTA 4
-  -----------------------------------------------------
-  El sensor mide hasta 400 cm, pero repartir el ritmo por todo ese rango no
-  sirve de nada en la practica: probandolo con la mano sobre la mesa, entre
-  10 y 50 cm, TODO caia en el tramo mas rapido de la escala y no se notaba
-  ninguna diferencia. El oido no distingue 56 ms de 112 ms.
-
-  Concentrando el cambio en el primer metro, cada centimetro cuenta donde
-  realmente se usa. La medicion sigue llegando a 4 m y se sigue viendo en el
-  monitor serie; lo que se acota es el rango del AVISO, no el del sensor.
-  Es una decision de diseño, no una limitacion del hardware.
-
-  El LED del pin 13 parpadea AL MISMO RITMO que ese zumbador. Asi el video
-  funciona aunque se vea sin sonido: se aprecia como el parpadeo se acelera
-  segun se acerca la mano, y cuando se queda fijo es que hay que parar.
+  The program uses exactly those pins. Changing a line of code costs
+  nothing; rewiring costs time and knocks loose the wires next to it. If the
+  wiring ever moves, adjust the pin map below and that is it.
 
   ============================================================================
-  DOS ZUMBADORES, DOS MENSAJES DISTINTOS
+  WHY THIS VERSION HAS NO MOTOR
   ============================================================================
-  Un solo zumbador tiene que contarlo todo con un unico ritmo, y eso se presta
-  a confusion: un pitido muy rapido y un tono continuo se parecen demasiado
-  cuando uno esta pendiente de otra cosa.
+  I did not have a servo on hand, so I met the same goal with what I did
+  have. What matters is the goal, not the specific part: measure the
+  distance and decide when something should KEEP GOING and when it should
+  STOP. Here two buzzers play that role instead of a motor.
 
-  Con dos, cada uno dice una cosa sola:
+  This sketch does NOT use the Servo library. If the IDE asks to install
+  something for motors, the sketch from the sensor_distancia_servo folder is
+  open, and that one is only for the simulator.
 
-     ZUMBADOR DE RITMO (pin 9)   ->  A QUE DISTANCIA estas
-        Pulsa siempre que haya algo delante, y va mas rapido cuanto mas cerca.
-        Es informacion continua: te va guiando.
+  ============================================================================
+  THE BEEP GETS FASTER THE CLOSER IT GETS
+  ============================================================================
+  That is how a real parking sensor behaves, and it is the most useful part
+  of the device: the ear notices the CHANGE OF RHYTHM long before a number
+  on a screen, and without having to look.
 
-     ZUMBADOR FIJO (pin 8)       ->  PARA
-        No pulsa nunca. O suena entero o esta callado. Se enciende justo
-        cuando la maquina pasa a DETENIDA, y se apaga cuando vuelve a marchar.
-        Es informacion binaria: una orden.
+  The rhythm does not jump in steps; it changes continuously:
 
-  Asi el operador distingue "me estoy acercando" de "detente" sin mirar nada.
-  Es como funciona una marcha atras de verdad: el pitido te guia, y otra señal
-  distinta te avisa del limite.
+        10 cm or less ...  steady tone, no breaks     (maximum urgency)
+         15 cm .........  beeps every 101 ms         (very fast)
+         20 cm .........  beeps every 142 ms
+         30 cm .........  beeps every 224 ms
+         50 cm .........  beeps every 388 ms
+         75 cm .........  beeps every 594 ms
+        100 cm or more ...  beeps every 800 ms       (very slow)
+        no echo .......   silent
 
-  UNA LIMITACION DEL HARDWARE QUE CONVIENE SABER
+  The interval comes from a linear interpolation between those two ends,
+  which is the same thing the tutorial's map() function does, but written by
+  hand with decimals so short distances do not lose precision.
+
+  WHY THE WARNING ONLY REACHES 1 METER AND NOT 4
   ----------------------------------------------
-  En el UNO, la funcion tone() solo puede sonar en UN pin a la vez: usa un
-  unico temporizador interno, y al llamarla sobre un segundo pin el primero se
-  calla. O sea que LOS DOS ZUMBADORES NO PUEDEN SER PASIVOS.
+  The sensor measures up to 400 cm, but spreading the rhythm over that whole
+  range is useless in practice: testing it with a hand over the table,
+  between 10 and 50 cm, EVERYTHING fell into the fastest stretch of the
+  scale and no difference could be heard. The ear cannot tell 56 ms from
+  112 ms.
 
-  Con dos zumbadores ACTIVOS no hay problema ninguno: cada uno se enciende con
-  digitalWrite() y suenan a la vez sin estorbarse. Si uno es pasivo y el otro
-  activo, tambien funciona. Los dos pasivos, no.
+  By packing the change into the first meter, every centimeter counts where
+  it is really used. The measurement still reaches 4 m and still shows on
+  the serial monitor; what is narrowed is the range of the WARNING, not of
+  the sensor. It is a design decision, not a hardware limitation.
+
+  The LED on pin 13 blinks AT THE SAME RHYTHM as that buzzer. That way the
+  video works even when watched without sound: you can see the blinking
+  speed up as the hand gets closer, and when it stays lit it is time to stop.
 
   ============================================================================
-  INVESTIGACION PREVIA: COMO MIDE DISTANCIA EL HC-SR04
+  TWO BUZZERS, TWO DIFFERENT MESSAGES
   ============================================================================
-  El sensor tiene dos capsulas: una emite y otra escucha.
+  A single buzzer has to say everything with one rhythm, and that invites
+  confusion: a very fast beep and a steady tone sound too much alike when
+  you are paying attention to something else.
 
-    1. Se le manda un pulso de 10 microsegundos por TRIG.
-    2. El sensor dispara 8 rafagas de ultrasonido a 40 kHz.
-    3. ECHO se pone en alto y se mantiene asi TODO el tiempo que tarda el
-       sonido en ir hasta el obstaculo y volver.
-    4. Se mide esa duracion con pulseIn().
+  With two, each one says just one thing:
 
-  La formula:
+     RHYTHM BUZZER (pin 9)       ->  HOW FAR AWAY you are
+        It pulses whenever something is in front, faster the closer it is.
+        It is continuous information: it guides you.
+
+     STEADY BUZZER (pin 8)       ->  STOP
+        It never pulses. It either sounds fully or stays silent. It turns on
+        right when the machine goes to STOPPED, and off when it moves again.
+        It is binary information: an order.
+
+  That way the operator can tell "I am getting closer" from "stop" without
+  looking at anything. It is how a real reversing alarm works: the beep
+  guides you, and a different signal warns you of the limit.
+
+  A HARDWARE LIMITATION WORTH KNOWING
+  -----------------------------------
+  On the UNO, the tone() function can only sound on ONE pin at a time: it
+  uses a single internal timer, and calling it on a second pin silences the
+  first. In other words, THE TWO BUZZERS CANNOT BOTH BE PASSIVE.
+
+  With two ACTIVE buzzers there is no problem at all: each one is turned on
+  with digitalWrite() and they sound together without interfering. If one is
+  passive and the other active, that works too. Two passive ones, no.
+
+  ============================================================================
+  PRIOR RESEARCH: HOW THE HC-SR04 MEASURES DISTANCE
+  ============================================================================
+  The sensor has two capsules: one emits and the other listens.
+
+    1. A 10-microsecond pulse is sent through TRIG.
+    2. The sensor fires 8 bursts of ultrasound at 40 kHz.
+    3. ECHO goes high and stays high the WHOLE time the sound takes to reach
+       the obstacle and come back.
+    4. That duration is measured with pulseIn().
+
+  The formula:
 
         distancia_cm = (duracion_us / 29.1) / 2
 
-  El 29.1 sale de la velocidad del sonido: 343 m/s son 0,0343 cm por
-  microsegundo, y su inverso es 29,1 microsegundos por centimetro. El tutorial
-  lo escribe como "duration * 0.034 / 2", que es la misma cuenta: 0,034 es el
-  inverso de 29,1. Dos formas de escribir lo mismo.
+  The 29.1 comes from the speed of sound: 343 m/s is 0.0343 cm per
+  microsecond, and its inverse is 29.1 microseconds per centimeter. The
+  tutorial writes it as "duration * 0.034 / 2", which is the same math:
+  0.034 is the inverse of 29.1. Two ways of writing the same thing.
 
-  La division entre 2 es la parte que mas se olvida: el sonido recorre el
-  camino DOS veces, ida y vuelta. Sin ese /2 todas las medidas salen al doble.
+  The division by 2 is the most forgotten part: the sound travels the path
+  TWICE, there and back. Without that /2 every measurement comes out double.
 
-  Alcance util del sensor: de 2 a 400 cm.
-
-  ============================================================================
-  INVESTIGACION PREVIA: ESTRUCTURAS DE CONTROL
-  ============================================================================
-    if / else if -> decide por RANGOS. Aqui clasifica la distancia medida y
-                    aplica la histeresis, que necesita comparar contra dos
-                    umbrales distintos segun el estado en que ya se este.
-    switch       -> elige entre VALORES discretos, no rangos. Aqui actua sobre
-                    la zona ya calculada. El reparto es deliberado: primero se
-                    decide con if, porque hay rangos, y despues se actua con
-                    switch, porque para entonces ya hay un valor concreto.
-    for          -> repite un numero CONOCIDO de veces. Aqui toma las tres
-                    lecturas del sensor con las que se calcula la mediana.
-    while        -> repite MIENTRAS se cumpla algo, un numero de veces que no
-                    se sabe de antemano. En este sketch no se usa ninguno, y es
-                    a proposito: un while dentro del loop bloquearia la placa,
-                    que es justo lo que este programa evita. El while que si
-                    existe es el que Arduino tiene por dentro, que llama a
-                    loop() indefinidamente.
+  Useful sensor range: 2 to 400 cm.
 
   ============================================================================
-  ANALISIS DEL SOLAPE DE LOS RANGOS
+  PRIOR RESEARCH: CONTROL STRUCTURES
   ============================================================================
-  La especificacion de partida da los cuatro criterios en porcentajes del alcance del sensor.
-  Con los 400 cm de la hoja de datos, en centimetros son:
-
-    Criterio 1   95% a 5%    ->  380 a 20 cm   motor en marcha, LED fijo
-    Criterio 2   fuera de rango                todo apagado
-    Criterio 3   50% a 25%   ->  200 a 100 cm  LED parpadea + zumbador
-    Criterio 4   26% a 4%    ->  104 a 16 cm   parpadeo rapido + sonido propio
-
-  Escritos asi, los rangos SE PISAN, y no poco:
-
-    - El criterio 1 (380-20) CONTIENE enteros al 3 y al 4. Casi todo el
-      recorrido util cae a la vez en dos criterios.
-    - El 3 y el 4 se solapan entre ellos en la franja de 104 a 100 cm.
-    - Entre 20 y 16 cm ya no aplica el 1, pero si el 4.
-    - Por debajo de 16 cm no queda criterio que aplicar.
-
-  REGLA DE RESOLUCION APLICADA: manda el criterio MAS CERCANO. Cuando una
-  distancia cae en varios, gana el de la franja mas proxima al obstaculo,
-  porque es el mas urgente. Es la logica de una alarma real: algo a 100 cm
-  cumple el criterio 3 y el 4 a la vez, y lo que hay que hacer es lo que pide
-  el 4, que es el que avisa de mas peligro.
-
-  COMO SE TRADUCE EN ESTA VERSION FISICA. Aqui no hay motor, asi que el
-  "motor en marcha" pasa a ser el estado EN MARCHA/DETENIDA que se publica y
-  se oye, y el "LED fijo" pasa a ser el zumbador de tono fijo:
-
-    Criterio 1  ->  zonas LEJOS y MEDIA: EN MARCHA, el zumbador fijo callado
-    Criterio 2  ->  FUERA_DE_RANGO (sin eco): los dos callados, DETENIDA
-    Criterio 3  ->  zona MEDIA (104 a 200 cm): ritmo medio, sincronizado
-    Criterio 4  ->  zona CERCA (menos de 104 cm): ritmo rapido y el zumbador
-                    fijo sonando, que es el "sonido particular" que se pide
-
-  La version con servo de sensor_distancia_servo implementa los cuatro
-  criterios en su forma literal, con motor y LED. Esta los cumple con los
-  medios que hay en el montaje real.
-
+    if / else if -> decides by RANGES. Here it classifies the measured
+                    distance and applies the hysteresis, which needs to
+                    compare against two different thresholds depending on
+                    the current state.
+    switch       -> picks among discrete VALUES, not ranges. Here it acts on
+                    the zone already computed. The split is deliberate: first
+                    decide with if, because there are ranges, then act with
+                    switch, because by then there is a concrete value.
+    for          -> repeats a KNOWN number of times. Here it takes the three
+                    sensor readings used to compute the median.
+    while        -> repeats WHILE something holds, a number of times not
+                    known in advance. This sketch uses none, on purpose: a
+                    while inside the loop would block the board, which is
+                    exactly what this program avoids. The while that does
+                    exist is the one inside Arduino itself, which calls
+                    loop() forever.
 
   ============================================================================
-  LAS CUATRO ZONAS
+  ANALYSIS OF THE OVERLAPPING RANGES
   ============================================================================
-  El ritmo del pitido es continuo, pero la DECISION sigue siendo discreta:
-  la maquina esta en marcha o no lo esta. Las zonas son las que deciden eso.
+  The original specification gives the four criteria as percentages of the
+  sensor's range. With the 400 cm from the datasheet, in centimeters they are:
 
-    Fuera de rango (sin eco)  ->  los dos callados,            DETENIDA
-    Lejos   (mas de 200 cm)   ->  ritmo lento,  fijo callado,   EN MARCHA
-    Media   (104 a 200 cm)    ->  ritmo medio,  fijo callado,   EN MARCHA
-    Cerca   (menos de 104 cm) ->  ritmo rapido, FIJO SONANDO,   DETENIDA
+    Criterion 1   95% to 5%    ->  380 to 20 cm   motor running, steady LED
+    Criterion 2   out of range                    everything off
+    Criterion 3   50% to 25%   ->  200 to 100 cm  LED blinks + buzzer
+    Criterion 4   26% to 4%    ->  104 to 16 cm   fast blinking + its own sound
+
+  Written that way, the ranges OVERLAP, and by a lot:
+
+    - Criterion 1 (380-20) fully CONTAINS criteria 3 and 4. Almost the whole
+      useful span falls into two criteria at once.
+    - Criteria 3 and 4 overlap each other in the 104 to 100 cm band.
+    - Between 20 and 16 cm criterion 1 no longer applies, but criterion 4 does.
+    - Below 16 cm no criterion is left to apply.
+
+  RESOLUTION RULE APPLIED: the CLOSEST criterion wins. When a distance falls
+  into several, the band nearest the obstacle wins, because it is the most
+  urgent. It is the logic of a real alarm: something at 100 cm meets
+  criteria 3 and 4 at once, and what has to happen is what criterion 4 asks
+  for, since it warns of the greater danger.
+
+  HOW IT TRANSLATES TO THIS PHYSICAL VERSION. There is no motor here, so
+  "motor running" becomes the RUNNING/STOPPED state that is published and
+  heard, and the "steady LED" becomes the steady-tone buzzer:
+
+    Criterion 1  ->  FAR and MEDIUM zones: RUNNING, steady buzzer silent
+    Criterion 2  ->  OUT_OF_RANGE (no echo): both silent, STOPPED
+    Criterion 3  ->  MEDIUM zone (104 to 200 cm): medium rhythm, in sync
+    Criterion 4  ->  NEAR zone (under 104 cm): fast rhythm and the steady
+                     buzzer sounding, which is the "particular sound" asked for
+
+  The servo version in sensor_distancia_servo implements the four criteria
+  literally, with a motor and an LED. This one meets them with the parts
+  available in the real build.
+
 
   ============================================================================
-  MONTAJE
+  THE FOUR ZONES
+  ============================================================================
+  The beep rhythm is continuous, but the DECISION is still discrete: the
+  machine is either running or not. The zones are what decide that.
+
+    Out of range (no echo)    ->  both silent,                    STOPPED
+    Far     (over 200 cm)     ->  slow rhythm,  steady silent,    RUNNING
+    Medium  (104 to 200 cm)   ->  medium rhythm, steady silent,   RUNNING
+    Near    (under 104 cm)    ->  fast rhythm,  STEADY SOUNDING,  STOPPED
+
+  ============================================================================
+  WIRING
   ============================================================================
      HC-SR04          Arduino
        VCC     ----->   5V
@@ -206,114 +208,115 @@
        TRIG    ----->   pin 3
        ECHO    ----->   pin 2
 
-     Zumbador de RITMO       Arduino
-       + (larga) ----------->   pin 9
-       - (corta) ----------->   GND
+     RHYTHM buzzer           Arduino
+       + (long) ------------>   pin 9
+       - (short) ----------->   GND
 
-     Zumbador FIJO           Arduino
-       + (larga) ----------->   pin 8
-       - (corta) ----------->   GND
+     STEADY buzzer           Arduino
+       + (long) ------------>   pin 8
+       - (short) ----------->   GND
 
-  No hace falta ninguna resistencia: el sensor no las lleva, los zumbadores se
-  conectan directos, y el LED del pin 13 ya viene montado en la placa con la
-  suya puesta.
+  No resistor is needed: the sensor does not use any, the buzzers connect
+  directly, and the LED on pin 13 already comes mounted on the board with
+  its own.
 
-  El de ritmo ya estaba puesto en el pin 9; solo se añade el segundo al 8.
+  The rhythm buzzer was already on pin 9; only the second one is added on 8.
 
   ============================================================================
-  EN QUE SE DIFERENCIA DEL TUTORIAL
+  HOW IT DIFFERS FROM THE TUTORIAL
   ============================================================================
-  El tutorial marca el ritmo con delay(), asi que mientras pita no puede
-  medir. Si te acercas de golpe, sigue con el ritmo viejo hasta que termina el
-  pitido en curso. Aqui no hay ningun delay() dentro del loop: se mide cada
-  60 ms pase lo que pase, y el ritmo se recalcula en cada medicion, asi que
-  responde al instante.
+  The tutorial keeps the rhythm with delay(), so while it beeps it cannot
+  measure. If you move in suddenly, it keeps the old rhythm until the current
+  beep ends. Here there is no delay() inside the loop: it measures every
+  60 ms no matter what, and the rhythm is recomputed on every measurement,
+  so it responds instantly.
 
-  El UNO tiene un solo nucleo y ningun sistema operativo, o sea que no hay
-  hilos de verdad. Lo que se hace es multitarea COOPERATIVA: loop() ofrece el
-  turno a cada tarea miles de veces por segundo y cada una decide si le toca
-  mirando millis(). Esa es la diferencia entre concurrencia y ejecucion
-  secuencial, y es lo que permite medir y sonar al mismo tiempo.
+  The UNO has a single core and no operating system, so there are no real
+  threads. What it does is COOPERATIVE multitasking: loop() offers each task
+  its turn thousands of times per second, and each one decides whether it is
+  its turn by checking millis(). That is the difference between concurrency
+  and sequential execution, and it is what lets it measure and sound at the
+  same time.
 
-  El tutorial tampoco filtra las lecturas; aqui se toma la mediana de tres,
-  para que un rebote raro no acelere el pitido sin motivo.
+  The tutorial does not filter the readings either; here the median of three
+  is taken, so a stray bounce does not speed up the beep for no reason.
   ============================================================================
 */
 
 // ---------------------------------------------------------------------------
-// Mapa de pines - los del montaje real
+// Pin map - the ones from the real build
 // ---------------------------------------------------------------------------
 const int PIN_ECHO = 2;
 const int PIN_TRIG = 3;
 
-// Dos zumbadores, cada uno con un trabajo distinto:
-const int PIN_ZUMBADOR_RITMO = 9;   // pita mas rapido cuanto mas cerca
-const int PIN_ZUMBADOR_FIJO  = 8;   // tono continuo cuando hay que PARAR
+// Two buzzers, each with a different job:
+const int PIN_ZUMBADOR_RITMO = 9;   // beeps faster the closer it gets
+const int PIN_ZUMBADOR_FIJO  = 8;   // steady tone when it is time to STOP
 
-const int PIN_LED = 13;             // LED de la placa, con su resistencia
+const int PIN_LED = 13;             // on-board LED, with its resistor
 
 // ---------------------------------------------------------------------------
-// QUE TIPO ES CADA ZUMBADOR
+// WHAT TYPE EACH BUZZER IS
 //
-// Se sabe con el sketch Prueba_Zumbador, mirando en que fase suena:
+// Find out with the Prueba_Zumbador sketch, by checking which phase it sounds in:
 //
-//     sono en la FASE A (tone) ......  es PASIVO   -> ponlo en true
-//     sono en la FASE C (5V fijo) ...  es ACTIVO   -> dejalo en false
+//     sounded in PHASE A (tone) .....  it is PASSIVE  -> set it to true
+//     sounded in PHASE C (steady 5V)   it is ACTIVE   -> leave it false
 //
-// AVISO IMPORTANTE: en el UNO, tone() solo puede sonar en UN pin a la vez.
-// Usa un unico temporizador, y al llamarlo sobre un segundo pin el primero se
-// calla. Por eso LOS DOS ZUMBADORES NO PUEDEN SER PASIVOS: como mucho uno.
+// IMPORTANT: on the UNO, tone() can only sound on ONE pin at a time.
+// It uses a single timer, and calling it on a second pin silences the
+// first. That is why THE TWO BUZZERS CANNOT BOTH BE PASSIVE: one at most.
 //
-// Si los dos son activos, no hay ningun problema: cada uno se maneja con
-// digitalWrite() y suenan a la vez sin estorbarse.
+// If both are active there is no problem at all: each one is driven with
+// digitalWrite() and they sound together without interfering.
 // ---------------------------------------------------------------------------
 const bool RITMO_ES_PASIVO = false;
 const bool FIJO_ES_PASIVO  = true;
 
 // ---------------------------------------------------------------------------
-// Umbrales, derivados del alcance del sensor
+// Thresholds, derived from the sensor's range
 // ---------------------------------------------------------------------------
-const float DISTANCIA_MAXIMA = 400.0;                  // cm, hoja de datos
+const float DISTANCIA_MAXIMA = 400.0;                  // cm, datasheet
 const float UMBRAL_LEJOS  = DISTANCIA_MAXIMA * 0.50;   // 200 cm
 const float UMBRAL_MEDIO  = DISTANCIA_MAXIMA * 0.26;   // 104 cm
-const float UMBRAL_MINIMO = 2.0;                       // el sensor no baja de 2
+const float UMBRAL_MINIMO = 2.0;                       // the sensor does not go below 2
 
 // ---------------------------------------------------------------------------
-// El ritmo del pitido en funcion de la distancia
+// The beep rhythm as a function of distance
 //
-// Por debajo de DISTANCIA_CONTINUO el pitido deja de cortarse: se queda fijo.
-// Entre ahi y DISTANCIA_AVISO el intervalo crece de forma lineal, desde
-// INTERVALO_MIN (muy rapido, cerca) hasta INTERVALO_MAX (muy lento, lejos).
-// Mas alla de DISTANCIA_AVISO se queda en el ritmo mas lento.
+// Below DISTANCIA_CONTINUO the beep stops breaking up: it stays steady.
+// Between there and DISTANCIA_AVISO the interval grows linearly, from
+// INTERVALO_MIN (very fast, close) to INTERVALO_MAX (very slow, far).
+// Beyond DISTANCIA_AVISO it stays at the slowest rhythm.
 //
-// ESTAS SON LAS CUATRO CIFRAS QUE HAY QUE TOCAR PARA AJUSTAR EL COMPORTAMIENTO:
+// THESE ARE THE FOUR NUMBERS TO TOUCH TO TUNE THE BEHAVIOR:
 //
-//   ¿suena continuo demasiado pronto?  ->  baja DISTANCIA_CONTINUO
-//   ¿no se nota el cambio de ritmo?    ->  baja DISTANCIA_AVISO
-//   ¿va todo demasiado rapido?         ->  sube INTERVALO_MIN
+//   steady tone starts too early?      ->  lower DISTANCIA_CONTINUO
+//   rhythm change hard to notice?      ->  lower DISTANCIA_AVISO
+//   everything too fast?               ->  raise INTERVALO_MIN
 // ---------------------------------------------------------------------------
-const float DISTANCIA_CONTINUO =  10.0;         // cm; por debajo, tono fijo
-const float DISTANCIA_AVISO    = 100.0;         // cm; alcance util del aviso
-const unsigned long INTERVALO_MIN =  60;        // ms, a 10 cm
-const unsigned long INTERVALO_MAX = 800;        // ms, a 100 cm o mas
+const float DISTANCIA_CONTINUO =  10.0;         // cm; below this, steady tone
+const float DISTANCIA_AVISO    = 100.0;         // cm; useful range of the warning
+const unsigned long INTERVALO_MIN =  60;        // ms, at 10 cm
+const unsigned long INTERVALO_MAX = 800;        // ms, at 100 cm or more
 
-// Ida y vuelta de 400 cm son 800 cm de recorrido: 800 * 29.1 = 23280 us.
-// Se redondea a 25000 para dejar margen.
+// A 400 cm round trip is 800 cm of travel: 800 * 29.1 = 23280 us.
+// Rounded up to 25000 to leave some margin.
 const unsigned long TIEMPO_LIMITE_ECO = 25000UL;
 
 // ---------------------------------------------------------------------------
-// Ritmo de las otras dos tareas, en milisegundos
+// Rhythm of the other two tasks, in milliseconds
 // ---------------------------------------------------------------------------
-const unsigned long PERIODO_MEDICION = 60;    // el HC-SR04 necesita >= 50 ms
+const unsigned long PERIODO_MEDICION = 60;    // the HC-SR04 needs >= 50 ms
 const unsigned long PERIODO_REPORTE  = 500;
 
-const int TONO_PITIDO = 1000;   // Hz del zumbador de ritmo
-const int TONO_PARADA = 1800;   // Hz del zumbador fijo, mas agudo para
-                                // distinguirlo si los dos son pasivos.
-                                // Solo se usan si el zumbador es pasivo.
+const int TONO_PITIDO = 1000;   // Hz of the rhythm buzzer
+const int TONO_PARADA = 1800;   // Hz of the steady buzzer, higher-pitched to
+                                // tell it apart if both are passive.
+                                // Only used if the buzzer is passive.
 
 // ---------------------------------------------------------------------------
-// Las cuatro zonas, con nombre en vez de 0, 1, 2, 3
+// The four zones, named instead of 0, 1, 2, 3
 // ---------------------------------------------------------------------------
 enum Zona {
   FUERA_DE_RANGO,
@@ -323,15 +326,15 @@ enum Zona {
 };
 
 // ---------------------------------------------------------------------------
-// Estado
+// State
 // ---------------------------------------------------------------------------
 float distancia  = -1.0;
 Zona  zonaActual = FUERA_DE_RANGO;
 
-bool  enMarcha   = false;     // ¿la "maquina" esta funcionando?
-bool  sonando    = false;     // fase actual del pitido intermitente
+bool  enMarcha   = false;     // is the "machine" running?
+bool  sonando    = false;     // current phase of the intermittent beep
 
-unsigned long intervaloActual = INTERVALO_MAX;   // ms entre pitido y pitido
+unsigned long intervaloActual = INTERVALO_MAX;   // ms between one beep and the next
 
 unsigned long tMedicion = 0;
 unsigned long tPitido   = 0;
@@ -349,25 +352,25 @@ void setup() {
 
   digitalWrite(PIN_TRIG, LOW);
 
-  Serial.println(F("== Sensor de distancia (version fisica) =="));
+  Serial.println(F("== Distance sensor (physical version) =="));
   Serial.println(F("Cristian Carrera"));
   Serial.println();
 
-  // Se imprimen los pines al arrancar: si algun dia algo no responde, lo
-  // primero que se ve es que espera el programa.
-  Serial.print(F("Pines -> TRIG: "));   Serial.print(PIN_TRIG);
+  // The pins are printed at startup: if something ever stops responding, the
+  // first thing you see is what the program expects.
+  Serial.print(F("Pins -> TRIG: "));    Serial.print(PIN_TRIG);
   Serial.print(F("   ECHO: "));         Serial.print(PIN_ECHO);
-  Serial.print(F("   RITMO: "));        Serial.print(PIN_ZUMBADOR_RITMO);
-  Serial.print(F("   FIJO: "));         Serial.println(PIN_ZUMBADOR_FIJO);
+  Serial.print(F("   RHYTHM: "));       Serial.print(PIN_ZUMBADOR_RITMO);
+  Serial.print(F("   STEADY: "));       Serial.println(PIN_ZUMBADOR_FIJO);
 
-  Serial.println(F("El pitido va mas rapido cuanto mas cerca este el obstaculo."));
-  Serial.print(F("Menos de ")); Serial.print(DISTANCIA_CONTINUO, 0);
-  Serial.println(F(" cm: tono continuo."));
+  Serial.println(F("The beep gets faster the closer the obstacle is."));
+  Serial.print(F("Under ")); Serial.print(DISTANCIA_CONTINUO, 0);
+  Serial.println(F(" cm: steady tone."));
   Serial.println();
 }
 
 // ---------------------------------------------------------------------------
-// loop() es el planificador: ofrece el turno a cada tarea, sin bloquear nunca.
+// loop() is the scheduler: it offers each task its turn, never blocking.
 // ---------------------------------------------------------------------------
 void loop() {
   unsigned long ahora = millis();
@@ -378,7 +381,7 @@ void loop() {
 }
 
 // ===========================================================================
-// TAREA 1 - Medir, clasificar y recalcular el ritmo
+// TASK 1 - Measure, classify and recompute the rhythm
 // ===========================================================================
 void tareaMedirDistancia(unsigned long ahora) {
   if (ahora - tMedicion < PERIODO_MEDICION) return;
@@ -387,34 +390,34 @@ void tareaMedirDistancia(unsigned long ahora) {
   distancia  = medirDistanciaFiltrada();
   zonaActual = clasificarZona(distancia);
 
-  // El ritmo se recalcula en CADA medicion, no una vez por zona. Por eso
-  // responde enseguida cuando la mano se acerca de golpe.
+  // The rhythm is recomputed on EVERY measurement, not once per zone. That is why
+  // it responds right away when the hand moves in suddenly.
   intervaloActual = intervaloPorDistancia(distancia);
 
-  // Aqui esta la decision de fondo: continuar o detenerse.
+  // Here is the core decision: keep going or stop.
   enMarcha = (zonaActual == ZONA_LEJANA || zonaActual == ZONA_MEDIA);
 }
 
 // ---------------------------------------------------------------------------
-// Cuantos milisegundos entre un pitido y el siguiente.
-// Devuelve 0 cuando esta tan cerca que el tono ya no debe cortarse.
+// How many milliseconds between one beep and the next.
+// Returns 0 when it is so close that the tone should no longer break up.
 // ---------------------------------------------------------------------------
 unsigned long intervaloPorDistancia(float d) {
-  if (d < UMBRAL_MINIMO)        return INTERVALO_MAX;   // sin eco: da igual
-  if (d <= DISTANCIA_CONTINUO)  return 0;               // continuo
-  if (d >= DISTANCIA_AVISO)     return INTERVALO_MAX;   // lejos: ritmo minimo
+  if (d < UMBRAL_MINIMO)        return INTERVALO_MAX;   // no echo: does not matter
+  if (d <= DISTANCIA_CONTINUO)  return 0;               // steady
+  if (d >= DISTANCIA_AVISO)     return INTERVALO_MAX;   // far: slowest rhythm
 
-  // Regla de tres entre los dos extremos: 0 justo encima del umbral continuo,
-  // 1 al llegar al alcance del aviso.
+  // Linear scaling between the two ends: 0 just above the steady threshold,
+  // 1 when it reaches the warning range.
   float t = (d - DISTANCIA_CONTINUO) / (DISTANCIA_AVISO - DISTANCIA_CONTINUO);
   return INTERVALO_MIN + (unsigned long)(t * (INTERVALO_MAX - INTERVALO_MIN));
 }
 
 // ---------------------------------------------------------------------------
-// Una lectura suelta, en centimetros. Devuelve -1 si no volvio eco.
+// A single reading, in centimeters. Returns -1 if no echo came back.
 // ---------------------------------------------------------------------------
 float medirDistanciaCruda() {
-  // Pulso de disparo de 10 us, como pide la hoja de datos.
+  // 10 us trigger pulse, as the datasheet asks.
   digitalWrite(PIN_TRIG, LOW);
   delayMicroseconds(2);
   digitalWrite(PIN_TRIG, HIGH);
@@ -422,17 +425,17 @@ float medirDistanciaCruda() {
   digitalWrite(PIN_TRIG, LOW);
 
   unsigned long duracion = pulseIn(PIN_ECHO, HIGH, TIEMPO_LIMITE_ECO);
-  if (duracion == 0) return -1.0;          // no hay nada delante
+  if (duracion == 0) return -1.0;          // nothing in front
 
-  return (duracion / 29.1) / 2.0;          // el /2 es por la ida y la vuelta
+  return (duracion / 29.1) / 2.0;          // the /2 is for the round trip
 }
 
 // ---------------------------------------------------------------------------
-// Tres lecturas y se devuelve la MEDIANA, no el promedio.
+// Three readings, and the MEDIAN is returned, not the average.
 //
-// El HC-SR04 suelta de vez en cuando una lectura disparatada. Una sola medida
-// absurda arruinaria el promedio; a la mediana no le afecta, porque un valor
-// extremo se queda en un borde al ordenar y nunca cae en el medio.
+// The HC-SR04 now and then gives a wild reading. A single absurd measurement
+// would ruin the average; the median is not affected, because an extreme
+// value ends up at an edge when sorted and never lands in the middle.
 // ---------------------------------------------------------------------------
 float medirDistanciaFiltrada() {
   float m[3];
@@ -441,7 +444,7 @@ float medirDistanciaFiltrada() {
     delayMicroseconds(500);
   }
 
-  // Ordenar tres valores a mano sale mas barato que llamar a un algoritmo.
+  // Sorting three values by hand is cheaper than calling an algorithm.
   if (m[0] > m[1]) intercambiar(m[0], m[1]);
   if (m[1] > m[2]) intercambiar(m[1], m[2]);
   if (m[0] > m[1]) intercambiar(m[0], m[1]);
@@ -455,29 +458,29 @@ void intercambiar(float &a, float &b) {
 
 // ---------------------------------------------------------------------------
 Zona clasificarZona(float d) {
-  if (d < UMBRAL_MINIMO)  return FUERA_DE_RANGO;   // -1 o demasiado cerca
+  if (d < UMBRAL_MINIMO)  return FUERA_DE_RANGO;   // -1 or too close
   if (d > UMBRAL_LEJOS)   return ZONA_LEJANA;
   if (d > UMBRAL_MEDIO)   return ZONA_MEDIA;
   return ZONA_CERCANA;
 }
 
 // ===========================================================================
-// TAREA 2 - El pitido, con el LED parpadeando a su mismo ritmo
+// TASK 2 - The beep, with the LED blinking at the same rhythm
 // ===========================================================================
 void tareaLuzYSonido(unsigned long ahora) {
 
-  // --- Zumbador FIJO: la orden de parar -----------------------------------
-  // No pulsa nunca. O suena entero o esta callado, y eso lo hace inconfundible
-  // frente al otro. Suena exactamente cuando la maquina esta detenida.
+  // --- STEADY buzzer: the order to stop -----------------------------------
+  // It never pulses. It either sounds fully or stays silent, and that makes it
+  // unmistakable next to the other one. It sounds exactly when the machine is stopped.
   if (enMarcha || zonaActual == FUERA_DE_RANGO) {
     callarFijo();
   } else {
     sonarFijo();
   }
 
-  // --- Zumbador de RITMO: a que distancia estamos -------------------------
+  // --- RHYTHM buzzer: how far away we are ---------------------------------
 
-  // Nada delante: silencio total.
+  // Nothing in front: total silence.
   if (zonaActual == FUERA_DE_RANGO) {
     digitalWrite(PIN_LED, LOW);
     callarRitmo();
@@ -485,7 +488,7 @@ void tareaLuzYSonido(unsigned long ahora) {
     return;
   }
 
-  // Tan cerca que el aviso ya no se interrumpe.
+  // So close that the warning no longer pauses.
   if (intervaloActual == 0) {
     digitalWrite(PIN_LED, HIGH);
     sonarRitmo();
@@ -493,7 +496,7 @@ void tareaLuzYSonido(unsigned long ahora) {
     return;
   }
 
-  // Ritmo normal: se alterna sonido y silencio cada intervaloActual ms.
+  // Normal rhythm: sound and silence alternate every intervaloActual ms.
   if (ahora - tPitido >= intervaloActual) {
     tPitido = ahora;
     sonando = !sonando;
@@ -503,14 +506,14 @@ void tareaLuzYSonido(unsigned long ahora) {
 }
 
 // ---------------------------------------------------------------------------
-// Una sola puerta para el sonido. Recibe QUE zumbador y de que tipo es, asi
-// el resto del programa no tiene que saber nada de tone() ni de digitalWrite.
+// A single gateway for sound. It receives WHICH buzzer and what type it is, so
+// the rest of the program does not need to know about tone() or digitalWrite.
 // ---------------------------------------------------------------------------
 void sonarEn(int pin, bool esPasivo, int frecuencia) {
   if (esPasivo) {
     tone(pin, frecuencia);
   } else {
-    digitalWrite(pin, HIGH);            // el activo se enciende y ya
+    digitalWrite(pin, HIGH);            // the active one just turns on
   }
 }
 
@@ -522,7 +525,7 @@ void callarEn(int pin, bool esPasivo) {
   }
 }
 
-// Atajos para no repetir los parametros en cada llamada.
+// Shortcuts so the parameters are not repeated on every call.
 void sonarRitmo() { sonarEn(PIN_ZUMBADOR_RITMO, RITMO_ES_PASIVO, TONO_PITIDO); }
 void callarRitmo() { callarEn(PIN_ZUMBADOR_RITMO, RITMO_ES_PASIVO); }
 
@@ -530,45 +533,45 @@ void sonarFijo()  { sonarEn(PIN_ZUMBADOR_FIJO, FIJO_ES_PASIVO, TONO_PARADA); }
 void callarFijo() { callarEn(PIN_ZUMBADOR_FIJO, FIJO_ES_PASIVO); }
 
 // ===========================================================================
-// TAREA 3 - Informe por el monitor serie (9600 baudios)
+// TASK 3 - Report on the serial monitor (9600 baud)
 // ===========================================================================
 void tareaReportar(unsigned long ahora) {
   if (ahora - tReporte < PERIODO_REPORTE) return;
   tReporte = ahora;
 
-  Serial.print(F("Distancia: "));
+  Serial.print(F("Distance: "));
   if (distancia < 0) {
-    Serial.print(F("sin eco"));
+    Serial.print(F("no echo"));
   } else {
     Serial.print(distancia, 1);
     Serial.print(F(" cm"));
   }
 
-  Serial.print(F("  |  Zona: "));
+  Serial.print(F("  |  Zone: "));
   Serial.print(nombreZona(zonaActual));
 
-  // Se muestra el ritmo en numeros: asi se ve en el video que el pitido no
-  // va por escalones, sino cambiando de forma continua con la distancia.
-  Serial.print(F("  |  Pitido: "));
+  // The rhythm is shown in numbers: that way the video shows the beep does
+  // not move in steps, but changes continuously with the distance.
+  Serial.print(F("  |  Beep: "));
   if (zonaActual == FUERA_DE_RANGO) {
-    Serial.print(F("callado"));
+    Serial.print(F("silent"));
   } else if (intervaloActual == 0) {
-    Serial.print(F("CONTINUO"));
+    Serial.print(F("STEADY"));
   } else {
-    Serial.print(F("cada "));
+    Serial.print(F("every "));
     Serial.print(intervaloActual);
     Serial.print(F(" ms"));
   }
 
-  Serial.print(F("  |  Maquina: "));
-  Serial.println(enMarcha ? F("EN MARCHA") : F("DETENIDA"));
+  Serial.print(F("  |  Machine: "));
+  Serial.println(enMarcha ? F("RUNNING") : F("STOPPED"));
 }
 
 const __FlashStringHelper *nombreZona(Zona z) {
   switch (z) {
-    case ZONA_LEJANA:  return F("LEJOS (via libre)");
-    case ZONA_MEDIA:   return F("MEDIA (precaucion)");
-    case ZONA_CERCANA: return F("CERCA (parada)");
-    default:           return F("FUERA DE RANGO");
+    case ZONA_LEJANA:  return F("FAR (clear path)");
+    case ZONA_MEDIA:   return F("MEDIUM (caution)");
+    case ZONA_CERCANA: return F("NEAR (stop)");
+    default:           return F("OUT OF RANGE");
   }
 }
