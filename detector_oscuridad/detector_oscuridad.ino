@@ -236,7 +236,7 @@ const int PIN_LED          = 13;  // the on-board one, resistor included
 const int PIN_LED_EXTERNO  = 8;   // separate LED, as in the original sketch
 
 // ---------------------------------------------------------------------------
-// QUE TIPO DE ZUMBADOR HAY CONECTADO
+// WHAT TYPE OF BUZZER IS CONNECTED
 //
 // Passive : does not sound on its own; it needs the frequency from tone().
 // Active  : has its own oscillator; giving it power is enough.

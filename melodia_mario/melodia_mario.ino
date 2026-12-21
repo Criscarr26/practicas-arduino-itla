@@ -1,92 +1,92 @@
 /*
   ============================================================================
-  Melodia de Super Mario Bros, con luz sincronizada
+  Super Mario Bros melody, with synchronized light
   ============================================================================
-  Autor : Cristian Carrera
-  Placa : Elegoo UNO R3 (compatible Arduino UNO)
+  Author : Cristian Carrera
+  Board  : Elegoo UNO R3 (Arduino UNO compatible)
 
-  Se uso asistencia de IA (Claude) para depurar y documentar. El montaje, la
-  calibracion y las pruebas sobre la placa son propios.
-  Duracion   : unos 9 segundos por pasada (cronometrado, no estimado)
-
-  ============================================================================
-  INVESTIGACION PREVIA
-  ============================================================================
-
-  1) SENTENCIA PARA ENCENDER Y APAGAR UN LED
-  ------------------------------------------
-  Son dos sentencias que trabajan juntas:
-
-     pinMode(pin, OUTPUT);        // se declara UNA vez, dentro de setup()
-                                  // le dice a la placa que ese pin va a
-                                  // ENTREGAR corriente en lugar de leerla
-
-     digitalWrite(pin, HIGH);     // ENCIENDE: pone el pin en 5 V
-     digitalWrite(pin, LOW);      // APAGA:    pone el pin en 0 V
-
-  Detalle importante: digitalWrite() por si sola no basta. Si se olvida el
-  pinMode(), el pin queda como entrada y el LED apenas brilla, porque una
-  entrada solo puede entregar unos pocos microamperios.
-
-  El LED SIEMPRE lleva una resistencia en serie (220 ohmios en este montaje).
-  Sin ella circula demasiada corriente y se quema el LED, el pin, o ambos.
-
-  2) SENTENCIA PARA EMITIR UN TONO CON DURACION Y PARA SILENCIARLO
-  ----------------------------------------------------------------
-     tone(pin, frecuencia);              // suena INDEFINIDAMENTE
-     tone(pin, frecuencia, duracion);    // suena "duracion" milisegundos
-     noTone(pin);                        // SILENCIA el pin
-
-  Como funciona por dentro: tone() no reproduce audio. Genera una onda
-  cuadrada, es decir, enciende y apaga el pin miles de veces por segundo. Si
-  lo hace 440 veces por segundo, el zumbador vibra a 440 Hz y oimos un LA.
-  Por eso hace falta un ZUMBADOR PASIVO: el activo trae su propio oscilador
-  y siempre suena igual, no puede cambiar de nota.
-
-  Tres detalles que hay que conocer:
-
-    a) tone() con duracion NO BLOQUEA. La sentencia devuelve el control de
-       inmediato y el tono sigue sonando por debajo, gracias a un temporizador
-       del microcontrolador. Por eso hay que poner un delay() detras si se
-       quiere esperar a que termine.
-
-    b) tone() usa el Timer2 del ATmega328P, el mismo que usa la funcion
-       analogWrite() en los pines 3 y 11. Mientras suena un tono, esos dos
-       pines pierden su capacidad de PWM.
-
-    c) Solo puede sonar UN tono a la vez en toda la placa. Llamar a tone()
-       en otro pin corta el anterior.
+  AI assistance (Claude) was used to debug and document. The wiring, the
+  calibration and the tests on the board are my own.
+  Duration : about 9 seconds per pass (timed, not estimated)
 
   ============================================================================
-  MONTAJE
+  PRIOR RESEARCH
   ============================================================================
-     Pin 8  ---- (+) Zumbador PASIVO (-) ---- GND
-     Pin 13 ---- (+) LED (-) ---- Resistencia 220 ohm ---- GND
 
-  El pin 13 del UNO ya trae un LED soldado en la placa, asi que la melodia se
-  ve aunque no se conecte el LED externo.
+  1) STATEMENT TO TURN AN LED ON AND OFF
+  --------------------------------------
+  Two statements that work together:
+
+     pinMode(pin, OUTPUT);        // declared ONCE, inside setup()
+                                  // tells the board that this pin will
+                                  // SUPPLY current instead of reading it
+
+     digitalWrite(pin, HIGH);     // ON:  sets the pin to 5 V
+     digitalWrite(pin, LOW);      // OFF: sets the pin to 0 V
+
+  Important detail: digitalWrite() alone is not enough. If pinMode() is
+  forgotten, the pin stays an input and the LED barely glows, because an
+  input can only supply a few microamps.
+
+  The LED ALWAYS has a series resistor (220 ohms in this build). Without it,
+  too much current flows and the LED, the pin, or both burn out.
+
+  2) STATEMENT TO PLAY A TONE WITH A DURATION AND TO SILENCE IT
+  -------------------------------------------------------------
+     tone(pin, frecuencia);              // sounds INDEFINITELY
+     tone(pin, frecuencia, duracion);    // sounds for "duracion" milliseconds
+     noTone(pin);                        // SILENCES the pin
+
+  How it works inside: tone() does not play audio. It generates a square
+  wave, that is, it switches the pin on and off thousands of times per
+  second. If it does so 440 times per second, the buzzer vibrates at 440 Hz
+  and we hear an A. That is why a PASSIVE BUZZER is needed: an active one
+  has its own oscillator and always sounds the same; it cannot change notes.
+
+  Three details worth knowing:
+
+    a) tone() with a duration does NOT BLOCK. The statement returns control
+       right away and the tone keeps sounding in the background, thanks to a
+       microcontroller timer. That is why a delay() has to follow it if you
+       want to wait for it to finish.
+
+    b) tone() uses the ATmega328P's Timer2, the same one analogWrite() uses
+       on pins 3 and 11. While a tone is playing, those two pins lose their
+       PWM ability.
+
+    c) Only ONE tone can sound at a time on the whole board. Calling tone()
+       on another pin cuts off the previous one.
 
   ============================================================================
-  COMO ESTA HECHA LA MELODIA
+  WIRING
   ============================================================================
-  Una melodia son dos listas que se recorren en paralelo:
+     Pin 8  ---- (+) PASSIVE buzzer (-) ---- GND
+     Pin 13 ---- (+) LED (-) ---- 220 ohm resistor ---- GND
 
-     notas[]     -> la frecuencia de cada nota, en hercios (0 = silencio)
-     duraciones[]-> cuanto dura cada nota, como divisor de una redonda
-                    (4 = negra, 8 = corchea, 16 = semicorchea)
+  Pin 13 on the UNO already has an LED soldered on the board, so the melody
+  shows even without the external LED connected.
 
-  El calculo clasico de Arduino es:
+  ============================================================================
+  HOW THE MELODY IS BUILT
+  ============================================================================
+  A melody is two lists walked in parallel:
+
+     notas[]      -> the frequency of each note, in hertz (0 = rest)
+     duraciones[] -> how long each note lasts, as a divisor of a whole note
+                     (4 = quarter, 8 = eighth, 16 = sixteenth)
+
+  The classic Arduino calculation is:
 
      duracionNota = 1000 / duraciones[i];
 
-  o sea: una negra (4) dura 1000/4 = 250 ms.
+  that is: a quarter note (4) lasts 1000/4 = 250 ms.
   ============================================================================
 */
 
 // ---------------------------------------------------------------------------
-// Frecuencias de las notas, en hercios. Se definen solo las que usa la
-// melodia, para no arrastrar un archivo pitches.h completo.
-// La letra S significa sostenido (#). El numero es la octava.
+// Note frequencies, in hertz. Only the ones the melody uses are defined,
+// so a full pitches.h file does not have to be dragged along.
+// The letter S means sharp (#). The number is the octave.
 // ---------------------------------------------------------------------------
 #define NOTE_C4   262
 #define NOTE_E4   330
@@ -108,54 +108,54 @@
 #define NOTE_F6  1397
 #define NOTE_G6  1568
 #define NOTE_A6  1760
-#define REPOSO      0    // silencio
+#define REPOSO      0    // rest
 
 // ---------------------------------------------------------------------------
-// Mapa de pines
+// Pin map
 // ---------------------------------------------------------------------------
 const int PIN_ZUMBADOR = 8;
 const int PIN_LED      = 13;
 
 // ---------------------------------------------------------------------------
-// La melodia. Es el tema principal de Super Mario Bros (Koji Kondo, 1985),
-// transcrito nota por nota. Con el tempo de abajo, una pasada dura unos
-// 8,6 segundos; con la pausa de repeticion, unos 10,6.
+// The melody. It is the main theme of Super Mario Bros (Koji Kondo, 1985),
+// transcribed note by note. With the tempo below, one pass lasts about
+// 8.6 seconds; with the repeat pause, about 10.6.
 // ---------------------------------------------------------------------------
 const int notas[] = {
-  // ---- Frase inicial: el "ta-ta-tan" que todo el mundo reconoce ----
+  // ---- Opening phrase: the "da-da-dum" everyone recognizes ----
   NOTE_E6, NOTE_E6, REPOSO,  NOTE_E6,
   REPOSO,  NOTE_C6, NOTE_E6, REPOSO,
   NOTE_G6, REPOSO,  REPOSO,  REPOSO,
   NOTE_G5, REPOSO,  REPOSO,  REPOSO,
 
-  // ---- Segunda frase ----
+  // ---- Second phrase ----
   NOTE_C6, REPOSO,  REPOSO,  NOTE_G5,
   REPOSO,  REPOSO,  NOTE_E5, REPOSO,
   REPOSO,  NOTE_A5, REPOSO,  NOTE_B5,
   REPOSO,  NOTE_AS5, NOTE_A5, REPOSO,
 
-  // ---- Tercera frase: la parte que sube ----
+  // ---- Third phrase: the rising part ----
   NOTE_G5, NOTE_E6, NOTE_G6,
   NOTE_A6, REPOSO,  NOTE_F6, NOTE_G6,
   REPOSO,  NOTE_E6, REPOSO,  NOTE_C6,
   NOTE_D6, NOTE_B5, REPOSO,  REPOSO,
 
-  // ---- Repeticion de la segunda frase ----
+  // ---- Repeat of the second phrase ----
   NOTE_C6, REPOSO,  REPOSO,  NOTE_G5,
   REPOSO,  REPOSO,  NOTE_E5, REPOSO,
   REPOSO,  NOTE_A5, REPOSO,  NOTE_B5,
   REPOSO,  NOTE_AS5, NOTE_A5, REPOSO,
 
-  // ---- Cierre ----
+  // ---- Ending ----
   NOTE_G5, NOTE_E6, NOTE_G6,
   NOTE_A6, REPOSO,  NOTE_F6, NOTE_G6,
   REPOSO,  NOTE_E6, REPOSO,  NOTE_C6,
   NOTE_D6, NOTE_B5, REPOSO,  REPOSO
 };
 
-// Duracion de cada nota, como divisor: 12 equivale a una semicorchea rapida,
-// 9 a una figura algo mas larga. Debe tener EXACTAMENTE el mismo numero de
-// elementos que el arreglo de notas.
+// Length of each note, as a divisor: 12 is a fast sixteenth note,
+// 9 a slightly longer one. It must have EXACTLY the same number of
+// elements as the notes array.
 const int duraciones[] = {
   12, 12, 12, 12,
   12, 12, 12, 12,
@@ -183,30 +183,30 @@ const int duraciones[] = {
   12, 12, 12, 12
 };
 
-// El compilador calcula solo cuantas notas hay. Asi, si mañana se agrega o
-// se quita una nota, no hay que acordarse de actualizar ningun numero.
+// The compiler works out how many notes there are. That way, if a note is
+// added or removed later, no number has to be remembered and updated.
 const int TOTAL_NOTAS = sizeof(notas) / sizeof(notas[0]);
 
 // ---------------------------------------------------------------------------
 void setup() {
   Serial.begin(9600);
 
-  // Aqui se aplica la sentencia investigada en el punto 1: declarar el pin
-  // como salida ANTES de intentar encender nada.
+  // Here the statement researched in point 1 is applied: declare the pin
+  // as an output BEFORE trying to turn anything on.
   pinMode(PIN_LED,      OUTPUT);
   pinMode(PIN_ZUMBADOR, OUTPUT);
 
-  Serial.println(F("== Melodia de Super Mario Bros =="));
+  Serial.println(F("== Super Mario Bros melody =="));
   Serial.println(F("Cristian Carrera"));
-  Serial.print(F("Notas en la melodia: "));
+  Serial.print(F("Notes in the melody: "));
   Serial.println(TOTAL_NOTAS);
   Serial.println();
 
-  // Comprobacion de seguridad: si los dos arreglos no miden lo mismo, el
-  // programa leeria memoria que no le pertenece. Mejor detenerse y avisar.
+  // Safety check: if the two arrays are not the same length, the
+  // program would read memory that does not belong to it. Better to stop and warn.
   if (TOTAL_NOTAS != (int)(sizeof(duraciones) / sizeof(duraciones[0]))) {
-    Serial.println(F("ERROR: notas[] y duraciones[] no tienen el mismo tamano"));
-    while (true) {          // parpadeo de error, el programa no continua
+    Serial.println(F("ERROR: notas[] and duraciones[] are not the same size"));
+    while (true) {          // error blink, the program does not continue
       digitalWrite(PIN_LED, HIGH);
       delay(100);
       digitalWrite(PIN_LED, LOW);
@@ -219,45 +219,45 @@ void setup() {
 void loop() {
   reproducirMelodia();
 
-  // Silencio de 2 segundos antes de repetir, para que se note donde termina.
+  // 2 seconds of silence before repeating, so it is clear where it ends.
   noTone(PIN_ZUMBADOR);
   digitalWrite(PIN_LED, LOW);
   delay(2000);
 }
 
 // ---------------------------------------------------------------------------
-// Recorre la melodia con un bucle for: la estructura de control adecuada
-// cuando se sabe de antemano cuantas repeticiones hay que dar.
+// Walks the melody with a for loop: the right control structure
+// when the number of repetitions is known in advance.
 // ---------------------------------------------------------------------------
 void reproducirMelodia() {
-  Serial.println(F("Reproduciendo el tema de Mario Bros..."));
+  Serial.println(F("Playing the Mario Bros theme..."));
 
   for (int i = 0; i < TOTAL_NOTAS; i++) {
 
-    // 1000 ms dividido entre el tipo de figura da la duracion en ms.
+    // 1000 ms divided by the note type gives the length in ms.
     int duracionNota = 1000 / duraciones[i];
 
     if (notas[i] == REPOSO) {
-      // Silencio: ni suena ni se ilumina. Un silencio tambien es musica.
+      // Rest: no sound and no light. A rest is music too.
       noTone(PIN_ZUMBADOR);
       digitalWrite(PIN_LED, LOW);
     } else {
-      // Aqui estan las dos sentencias investigadas, trabajando juntas:
-      // el tono con su duracion, y el LED encendido mientras suena.
+      // Here are the two statements researched, working together:
+      // the tone with its duration, and the LED on while it sounds.
       tone(PIN_ZUMBADOR, notas[i], duracionNota);
       digitalWrite(PIN_LED, HIGH);
     }
 
-    // Como tone() no bloquea, hay que esperar aqui a que la nota termine.
-    // Se deja un 30 % extra de silencio entre notas; sin esa separacion las
-    // notas se pegan y la melodia se vuelve irreconocible.
+    // Since tone() does not block, we have to wait here for the note to finish.
+    // An extra 30 % of silence is left between notes; without that gap the
+    // notes run together and the melody becomes unrecognizable.
     int pausaEntreNotas = duracionNota * 1.30;
     delay(pausaEntreNotas);
 
-    // Se apagan las dos salidas antes de pasar a la siguiente nota.
+    // Both outputs are turned off before moving to the next note.
     noTone(PIN_ZUMBADOR);
     digitalWrite(PIN_LED, LOW);
   }
 
-  Serial.println(F("Melodia terminada."));
+  Serial.println(F("Melody finished."));
 }
